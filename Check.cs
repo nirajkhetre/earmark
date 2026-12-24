@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Earmark;
 
 /// <summary>earmark --check needs no buds. earmark --try changes settings on real buds and puts each one back.</summary>
@@ -40,7 +42,7 @@ internal static class Check
         s.Apply(0x810C, Hex("00 02 01 06 00"));
         s.Apply(0x810D, Hex("00 0b 05 01 04 01 0b 00 11 01 18 00 06 01 1b 01 1d 01 27 01 28 00 37 01"));
         s.Apply(0x8108, Hex("00 0e 01 01 01 00 01 01 02 06 01 01 03 05 01 01 04 08 01 06 02 1d 01 06 06 1c 01 01 05 07 02 01 01 00 02 01 02 01 02 01 03 06 02 01 04 08 02 06 02 1d 02 06 06 1c 02 01 05 07"));
-        That(s.Product == Buds.SupportedProduct && s.Firmware == "158.158.105", "product and firmware");
+        That(s.Product == Model.Own && s.Firmware == "158.158.105", "product and firmware");
         That(s.Ears[1] is { Level: 100, Charging: false, Worn: true } && s.Ears[2] is { Level: 100, Charging: true, Worn: false, Out: true } && s.Ears[3].Level == null, "battery, charging and wear");
         That(s.Noise == "max" && s.Cycle == 6, "noise mode and hold cycle");
         That(s.Switches[0x1B] && !s.Switches[0x28] && s.Switches.Count == 11, "switches");
@@ -50,6 +52,14 @@ internal static class Check
         That(s.Noise == "max" && s.Cycle == 7, "a hold-cycle push isn't mistaken for a noise mode");
         s.Apply(0x0204, Hex("01 01 03 00"));
         That(s.Ears[3].Level == null, "level 0 means unknown, not empty");
+        // Two devices, as the list is laid out: address backwards, length, state, flags, name.
+        string pc = "66 55 44 33 22 11 06 02 03 03 50 43 41", phone = "06 05 04 03 02 01 08 02 00 05 50 68 6F 6E 65";
+        s.Apply(0x8112, Hex($"00 02 {pc} {phone}"));
+        That(s.Hosts is [{ Id: "112233445566", ThisPc: true, Main: true, Name: "PCA" }, { Name: "Phone", Connected: true, Main: false }] && s.On?.Name == "PCA", "the two connected devices, and which one has the sound");
+        That(!s.Apply(0x8112, Hex($"00 02 {pc} {phone}")), "the same list again isn't news");
+        s.Apply(0x0204, Hex($"06 02 {pc.Replace("02 03 03", "02 01 03")} {phone.Replace("02 00 05", "02 06 05")}"));
+        That(s.On is { Name: "Phone", Playing: true, ThisPc: false }, "the sound moved to the phone");
+        That(s.Apply(0x8132, Hex("00 02 00")) && s.Prefer == "" && s.Apply(0x8132, Hex("00 02 01 01 02 03 04 05 06")) && s.Prefer == "010203040506" && s.Apply(0x0204, Hex("0F 04 00 01 66 55 44 33 22 11")) && s.Prefer == "112233445566", "priority: automatic, or one device, written either way round");
         That(!s.Apply(0x8106, Hex("00 05 01")) && !s.Apply(0x8122, Hex("00 02 01 FA")), "short messages are ignored");
 
         var p = new Preset(4, "Night bus", [6, 4, 2, 0, -1, 0, 1, 3, -6, 9]);
@@ -57,9 +67,70 @@ internal static class Check
         s.Apply(0x8122, [0, 1, 1, .. body[1..]]); // the list uses the same layout after a "selected" byte
         That(s.Custom is [{ Id: 4, Name: "Night bus" } c] && c.Gains.SequenceEqual([6, 4, 2, 0, -1, 0, 1, 3, -6, 6]), "a curve survives the round trip and is held to 6 dB");
         That(Buds.Curve(1, p with { Name = new string('é', 30) })[4] == 20, "long names are cut between characters");
+        Models();
         Told();
-        That(System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"rules\":[],\"finish\":\"gray\"}", App.Json) is { Popups: "loud", Finish: "gray" }, "settings saved by an older version still load");
+        That(Pc.Keys("17,16,77") is [17, 16, 77] && Pc.Keys("") == null && Pc.Keys("17,999") == null && Pc.Keys("1,2,3,4,5") == null, "key codes from the window are checked");
+        var h = Habit.Next(null, "Zoom", "noise", "low");
+        h = Habit.Next(h, "Zoom", "noise", "low");
+        That(h.Times == 2 && Habit.Next(h, "Zoom", "noise", "low").Times == 3 && Habit.Next(h, "Zoom", "noise", "max").Times == 1, "three visits in a row make a habit, another choice starts over");
+        That(Listens(Talking) && !Listens((t, r) => (r.NextSingle() - .5f) * .1f) && !Listens((t, r) => .1f * MathF.Sin(2 * MathF.PI * 220 * t)) && !Listens((t, r) => .5f * MathF.Exp(-(t % .4f) / .03f) * MathF.Sin(2 * MathF.PI * 160 * t)), "speech is heard; hiss, a hum and knocking are not");
+        That(System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"rules\":[],\"finish\":\"gray\"}", App.Json) is { Popups: "loud", Finish: "gray", Talk: false }, "settings saved by an older version still load");
         return Done();
+    }
+
+    /// <summary>Every model in the table, and what the buds' own list of commands leaves of it.</summary>
+    private static void Models()
+    {
+        That(Model.All.Length == 89 && Model.All.Select(m => m.Id).Distinct().Count() == 89, "89 models, each once");
+        That(Model.All.All(m => m.Sounds(999).Select(s => s.Id).Distinct().Count() == m.Sounds(999).Length && m.Sounds(999).All(s => s.Name.Length is > 2 and < 20) && m.Touch.Length <= 6), "every model has readable sounds and touches");
+        That(Model.All.All(m => m.Modes.All(x => m.Mode(1 << x.Bit) == x.Name) && (m.Modes.Length == 0 || m.Modes.Any(x => x.Name == "clear") && m.Modes.Any(x => x.Name == "max") && m.Modes.Any(x => x.Name == "off"))), "every noise mode is read back as it was set");
+        That(Model.All.All(m => m.Stops.All(x => m.Mode(x.Bit) != null)), "a long hold only stops at modes the buds have");
+        That(Model.Find("060C12", "OPPO Enco Buds2").Id == "064810" && Model.Find("100201", "Desk buds").Id == "060814" && Model.Find(Model.Own, "Renamed").Name == "OnePlus Nord Buds 4 Pro", "found by name first, then by id, whatever the colour");
+
+        var a = new State("OnePlus Nord Buds 3r"); // no noise control, six bands
+        a.Apply(0x8103, Hex("00 54 58 06"));
+        That(a.Modes.Count() == 0 && a.Sounds.Length == 0 && !a.Rings && !a.Can(0x0406) && a.Can(0x0106), "nothing shows before the buds have said what they know");
+        a.Apply(0x8100, Hex("00 FF 05 02 40 04 00 00 00"));
+        That(!a.Own && !a.Modes.Any() && a.Rings && a.Can(0x0418) && !a.Can(0x0404 + 0x25) && a.Bands.Length == 6 && a.EqName == null, "Nord Buds 3r: what they can and can't do");
+        a.Apply(0x0504, [2]);
+        That(a.EqName == "Serenade" && a.Game == 0x06 && !a.Switchable().Contains((byte)0x1B), "their sounds, and game mode under its older number");
+        a.Apply(0x8109, Hex("00 02 01 03 02 03"));
+        That(a.Ears[1] is { Worn: false, Out: true }, "buds that can't feel an ear are never called worn");
+        a.Apply(0x0204, Hex("05 01"));
+        That(a.Switches[0x06], "a game mode push");
+
+        var b = new State("OPPO Enco Air4"); // the other family of noise modes
+        b.Apply(0x8103, Hex("00 10 90 06"));
+        b.Apply(0x8100, Hex("00 FF 05 00 00 00 00 00 00"));
+        b.Apply(0x810C, Hex("00 01 01 01"));
+        That(b.Noise == "max" && b.Bit("off") == 1 && b.Bit("clear") == 2 && b.Bit("low") == null, "Enco Air4: their noise modes are numbered differently");
+        b.Apply(0x810C, Hex("00 01 01 02"));
+        That(b.Noise == "off" && b.EqName == null, "and off isn't mistaken for noise cancelling");
+
+        var c = new State("OnePlus Buds 9 Pro"); // not out yet
+        c.Apply(0x8103, Hex("00 01 02 03"));
+        c.Apply(0x8100, Hex("00 FF 05 00 00 00 00 00 00"));
+        That(c.Name == "OnePlus Buds 9 Pro" && c.Modes.Contains("max") && c.Sounds.Length == 0, "buds newer than this app get the basics");
+        var longer = new Reader().Feed([0xAA, 0x0B, 0, 0, 0x00, 0x81, 1, 2, 0, 0, 0xFF, 0x05, 0x01]);
+        That(longer is [{ Cmd: 0x8100, Data.Length: 4 }], "a list of commands longer than announced");
+        That(Buds.Curve(1, new(0, "x", [1, 2, 3, 4, 5, 6]))[7..13].SequenceEqual(Hex("3E 00 01 FA 00 02")), "a six-band curve starts at 62 Hz");
+    }
+
+    private static bool Listens(Func<float, Random, float> sound)
+    {
+        var s = new Speech();
+        var r = new Random(1);
+        bool heard = false;
+        for (int i = 0; i < Speech.Rate * 4; i++) { s.Feed([(short)(sound(i / (float)Speech.Rate, r) * 32000 + (r.NextSingle() - .5f) * 40)]); heard |= s.Now; }
+        return heard;
+    }
+
+    private static float _phase;
+    /// <summary>Four syllables a second on a gliding pitch, as someone talking has.</summary>
+    private static float Talking(float t, Random r)
+    {
+        _phase += 2 * MathF.PI * (130 + 25 * MathF.Sin(5 * t)) / Speech.Rate;
+        return .05f * MathF.Max(0, MathF.Sin(2 * MathF.PI * 2 * t)) * (MathF.Sin(_phase) + .8f * MathF.Sin(3 * _phase) + .6f * MathF.Sin(5 * _phase));
     }
 
     /// <summary>What becomes a pop-up, and what must not.</summary>
@@ -84,6 +155,8 @@ internal static class Check
         That(Say(() => s.Noise = "clear") == "noise2" && Say(() => s.SmartLevel = "mid") == "", "a noise mode is told, smart mode's own steps aren't");
         That(Say(() => s.Eq = 1) == "eq2:Bass" && Say(() => s.Switches[0x28] = true) == "game2", "equalizer and game mode");
         That(Say(() => { s.Noise = "max"; s.Eq = 2; s.Switches[0x28] = false; }, "valorant") == "game2+noise+Serenade", "an app rule is told as one moment");
+        Host pc = new("A", "Laptop", true, true, true, true), phone = new("B", "Phone", true, false, false, false);
+        That(Say(() => s.Hosts = [pc, phone]) == "" && Say(() => s.Hosts = [pc with { Main = false, Playing = false }, phone]) == "" && Say(() => s.Hosts = [pc with { Main = false, Playing = false }, phone with { Main = true, Playing = true }]) == "move1:Phone" && Say(() => s.Hosts = [pc, phone]) == "move0:Laptop", "the sound moving to the phone and back, with silence in between");
         That(Say(() => s.Connected = false) == "", "shutting the lid isn't told twice");
         That(Say(() => { s.Connected = true; Ear(1, 90, false, true); Ear(2, 90, false, true); }) == "link2" && Say(() => s.Connected = false) == "gone2", "connect with both, then walk away");
     }
@@ -130,7 +203,7 @@ internal static class Check
         await Trip("noise mode there and back", () => b.Noise(other), () => s.Noise == other, () => b.Noise(noise), () => s.Noise == noise);
         int eq = s.Eq!.Value, preset = eq == 1 ? 0 : 1;
         await Trip("built-in EQ there and back", () => b.SelectEq(preset), () => s.Eq == preset, () => b.SelectEq(eq), () => s.Eq == eq);
-        int bass = s.Bass, level = bass >= 5 ? bass - 1 : bass + 1;
+        int bass = s.Bass!.Value, level = bass >= 5 ? bass - 1 : bass + 1;
         await Trip("BassWave level there and back", () => b.BassLevel(level), () => s.Bass == level, () => b.BassLevel(bass), () => s.Bass == bass);
         foreach (var (id, name) in new[] { (0x06, "low latency"), (0x28, "game mode"), (0x1B, "3D audio"), (0x04, "auto-pause") })
         {
@@ -163,6 +236,28 @@ internal static class Check
         }
         That(All().All(x => start[x.Key] == x.Value), "every setting is back where it started");
         return Done();
+    }
+
+    /// <summary>--hear prints when it thinks someone is speaking: from the microphone, or from files of raw 16 kHz mono sound.</summary>
+    public static int Hear(string[] files)
+    {
+        foreach (var f in files)
+        {
+            var pcm = MemoryMarshal.Cast<byte, short>(File.ReadAllBytes(f));
+            var speech = new Speech();
+            double on = 0, first = -1;
+            for (int i = 0; i + 256 <= pcm.Length; i += 256)
+            {
+                speech.Feed(pcm.Slice(i, 256));
+                if (speech.Now) { on += .016; if (first < 0) first = i / 16000.0; }
+            }
+            Console.WriteLine($"{Path.GetFileNameWithoutExtension(f),-28} {(first < 0 ? "never" : $"after {first:0.0} s"),-12} {on,6:0.0} of {pcm.Length / 16000.0:0} s");
+        }
+        if (files.Length > 0) return 0;
+        var v = new Voice(on => Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {(on ? "someone is speaking" : "quiet again")}"), Console.WriteLine);
+        v.Listen(true);
+        Thread.Sleep(60_000);
+        return 0;
     }
 
     private static int Done()

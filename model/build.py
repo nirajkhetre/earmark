@@ -1,6 +1,7 @@
 """Builds buds.bin: the 3D model of the Nord Buds 4 Pro, their case, and the ear they go into.
+Builds common.bin: the design every other model is shown with. It borrows the ear and the ear tips.
 
-    python model/build.py        (needs numpy, scipy, scikit-image)
+    python model/build.py [common]        (needs numpy, scipy, scikit-image)
 
 Everything is in millimetres. The smooth organic parts are distance fields turned into meshes, with
 normals taken from the field itself. The case shell and the ear tip are laid out point by point, so
@@ -12,6 +13,7 @@ A bud's origin is the centre of its round body, sitting as it does in the left o
 import json
 import pathlib
 import struct
+import sys
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -36,26 +38,28 @@ def ellipsoid(p, r):
 # ---------------------------------------------------------------- the bud
 
 TIP = unit(V(0.82, -0.36, -0.40))                    # where the ear tip points
-STEM_X, STEM_TOP, STEM_END = -8.7, 8.0, -23.6
+STEM_X, STEM_TOP, STEM_END = -8.7, 8.0, -23.6        # stage.js counts on these for both designs
+BODY, BLEND = V(9.0, 8.85, 8.4), 6.0                 # half sizes, and how softly the stem grows out of it
+STEM_R, STEM_WIDE, STEM_K = 2.72, 0.79, 2.5          # radius, how much it is stretched to the front, how flat its faces are
 
 
 def stem(p):
     """A flattened pill, a touch fuller at the top where it turns into the lobe."""
     up = np.clip((p[..., 1] + 2) / 8, 0, 1)
     up = up * up * (3 - 2 * up)
-    r = 2.72 + up * 0.62
+    r = STEM_R + up * 0.62
     y = p[..., 1] - np.clip(p[..., 1], STEM_END + 2.9, STEM_TOP - 3.34)
-    x, z = np.abs(p[..., 0] - STEM_X), np.abs(p[..., 2]) * (0.79 + 0.11 * up)
-    k = 2.5 - 0.4 * up
+    x, z = np.abs(p[..., 0] - STEM_X), np.abs(p[..., 2]) * np.minimum(STEM_WIDE + 0.11 * up, 1)
+    k = np.maximum(STEM_K - 0.4 * up, 2)
     flat = (x ** k + z ** k + 1e-9) ** (1 / k)
     return np.sqrt(flat * flat + y * y) - r
 
 
 def bud(p):
-    body = ellipsoid(p, V(9.0, 8.85, 8.4))
+    body = ellipsoid(p, BODY)
     h = p @ TIP
     nozzle = np.maximum(length(p - h[..., None] * TIP) - 3.4, np.abs(h - 6) - 7.4)
-    return smin(smin(body, nozzle, 2.4), stem(p), 6.0 - 1.6 * np.clip((-4 - p[..., 1]) / 5, 0, 1))
+    return smin(smin(body, nozzle, 2.4), stem(p), BLEND - 1.6 * np.clip((-4 - p[..., 1]) / 5, 0, 1))
 
 
 def tip_solid(p):
@@ -72,6 +76,11 @@ A, B, N = 31.0, 25.0, 3.0            # half width, half height, how square the o
 ZB, DOME, P = 6.7, 6.3, 2.4          # half thickness of the side band, bulge of the faces
 SEAM = 8.5                           # height at which the lid parts from the base
 SEAT = V(-14.7, SEAM + 3.0, 1.0)     # where a bud's centre sits in the case
+
+if COMMON := sys.argv[1:] == ["common"]:             # a pebble, and a bud with a slim round stem
+    BODY, BLEND, STEM_R, STEM_WIDE, STEM_K = V(8.7, 8.9, 8.2), 7.4, 2.55, 1.0, 2.0
+    A, B, N, ZB, DOME, P, SEAM = 33.0, 24.6, 2.65, 4.5, 9.0, 2.3, 7.4
+    SEAT = V(-14.7, SEAM + 3.0, 0.8)
 
 rho = lambda x, y: (np.abs(x / A) ** N + np.abs(y / B) ** N) ** (1 / N)
 half_width = lambda y: A * np.maximum(1 - np.abs(y / B) ** N, 0) ** (1 / N)
@@ -367,8 +376,9 @@ def main():
         v, n, t = case_shell(top)
         parts[name] = (v, n, t, np.ones(len(v)))
 
-    v, n, t = from_field(ear, EAR_LO, EAR_HI, 0.7)
-    parts["ear"] = (v, n, t, shade(v, n, sampled(ear, EAR_LO, EAR_HI, 1.0), reach=14, rays=32, steps=6))
+    if not COMMON:
+        v, n, t = from_field(ear, EAR_LO, EAR_HI, 0.7)
+        parts["ear"] = (v, n, t, shade(v, n, sampled(ear, EAR_LO, EAR_HI, 1.0), reach=14, rays=32, steps=6))
 
     # nothing may poke through the case, and the buds may not touch each other
     b, tp = parts["bud"][0], parts["tip"][0]
@@ -377,6 +387,8 @@ def main():
     assert seated[:, 0].max() < 0, "the buds overlap in the case"
     assert inside(*seated.T).max() < 0, "a bud pokes through the case"
 
+    if COMMON:
+        del parts["tip"]
     head, blob = {"parts": {}, "tip": TIP.tolist(), "grille": grille, "seat": SEAT.tolist(), "seam": SEAM, "hinge": [0, SEAM, -float(face(0, SEAM)) + 1.4],
                   "outline": [A, B, N, ZB, DOME, P]}, b""
     for name, (v, n, t, ao) in parts.items():
@@ -392,7 +404,7 @@ def main():
         print(f"{name:5} {len(v):6} points {len(t):6} triangles")
     h = json.dumps(head).encode()
     h += b" " * (-len(h) % 4)
-    out = pathlib.Path(__file__).resolve().parent.parent / "buds.bin"
+    out = pathlib.Path(__file__).resolve().parent.parent / ("common.bin" if COMMON else "buds.bin")
     out.write_bytes(struct.pack("<I", len(h)) + h + blob)
     print(f"{out.name}: {out.stat().st_size / 1024:.0f} KB")
 

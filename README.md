@@ -1,10 +1,10 @@
-<a href="https://nirajkhetre.github.io/earmark/"><img src="docs/banner.webp" alt="earmark, an unofficial app that controls OnePlus Nord Buds 4 Pro from Windows: noise control, equalizer, touch and battery" width="100%"></a>
+<a href="https://nirajkhetre.github.io/earmark/"><img src="docs/banner.webp" alt="earmark, an unofficial app that controls OnePlus and OPPO earbuds from Windows: noise control, equalizer, touch and battery" width="100%"></a>
 
-<h1 align="center">earmark: control OnePlus Nord Buds 4 Pro from Windows</h1>
+<h1 align="center">earmark: control OnePlus and OPPO earbuds from Windows</h1>
 
 <p align="center">
   <b>A free, open-source HeyMelody alternative for your PC.</b><br>
-  Noise cancelling, equalizer, BassWave, touch controls, battery and game mode, around a live 3D model of your buds.
+  Noise cancelling, equalizer, touch controls, battery and game mode for 81 models, around a live 3D view of your buds.
 </p>
 
 <p align="center">
@@ -17,20 +17,30 @@
 <p align="center">
   <a href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe"><b>Download for Windows</b></a> ·
   <a href="https://nirajkhetre.github.io/earmark/"><b>Try it in your browser</b></a> ·
-  <a href="#features">Features</a> ·
   <a href="#supported-earbuds">Supported earbuds</a> ·
+  <a href="#features">Features</a> ·
   <a href="#faq">FAQ</a>
 </p>
 
-<img src="docs/earmark-window.webp" alt="The earmark window on Windows: switching from noise cancelling to transparency, a bud leaving the ear and going back in, then the ten-band equalizer" width="100%">
+<img src="docs/earmark-window.webp" alt="The earmark window on Windows: switching from noise cancelling to transparency, a bud leaving the ear and going back in, the sound moving from the laptop to a phone, then the ten-band equalizer" width="100%">
 
 HeyMelody, the app that OnePlus and OPPO earbuds use, only runs on phones. On a laptop you can play music through the buds, but you can't change the noise mode, the sound or the touch controls, or see the battery of each bud. earmark does all of that from Windows, over Bluetooth, with no phone and no account.
+
+## Supported earbuds
+
+| Earbuds | Status |
+|---|---|
+| **OnePlus Nord Buds 4 Pro** | Works, with its own 3D model. Tested on one pair, firmware 158.158.105. |
+| **OnePlus:** Buds, Buds 3, 3V, 4, N, V, Z and Z2; Buds Pro, Pro 2, Pro 2R, Pro 3 and Pro 4; Buds Ace, Ace 2 and Ace 3; Buds Clip, Open Buds and Flow Buds; Nord Buds, Nord Buds CE, 2, 2r, 3, 3r, 3 Pro and 4; Bullets Wireless Z2 ANC and Z3 | Built in, not yet tried on a real pair |
+| **OPPO:** Enco X, X2, X3, X3i, X3s and X4; Enco Free, Free2, Free2i, Free3 and Free4; Enco Air, Air Lite, Air2, Air2i, Air2 Pro, Air3, Air3i, Air3s, Air3 Pro, Air4, Air4i, Air4s, Air4 Pro, Air5, Air5s and Air5 Pro; Enco Buds, Buds2, Buds2 Pro, Buds3, Buds3s, Buds3 Pro and Buds3 Pro+; Enco R, R Pro, R2, R3, R3 Pro, R4 and R5; Enco Clip, Clip2, Play, W11, W31, W31 Lite, W51, M31, M33 and O-Free | Built in, not yet tried on a real pair |
+
+OnePlus and OPPO buds share HeyMelody and speak the same family of protocol. earmark knows which modes, sounds and touches each model has and asks the buds what they support, so you only see what yours can do. All models except the Nord Buds 4 Pro share one 3D design. Buds newer than this list are treated like the recent ones. Nobody has confirmed the other models on real hardware yet, so if you have a pair, [tell us how it goes](https://github.com/nirajkhetre/earmark/issues/new).
 
 ## Features
 
 ### Pop-ups that tell you what your buds are doing
 
-<img src="docs/earmark-popups.webp" alt="earmark pop-ups at the top of the Windows desktop: buds connected with the battery of each one, noise cancelling levels in a small pill, and game mode turning on and off" width="620">
+<img src="docs/earmark-popups.webp" alt="earmark pop-ups at the top of the Windows desktop: buds connected with the battery of each one, noise cancelling levels and the switch to a phone in a small pill, and game mode turning on and off" width="620">
 
 Keep earmark in the tray. A card drops from the top of the screen when the buds connect, when only one is out, when one goes into an ear or the case, and when a battery is low or full. Noise modes and equalizer curves get a small pill. Game mode gets a look of its own. Each has its own sound, and you can turn the sounds or the pop-ups off.
 
@@ -38,14 +48,17 @@ Keep earmark in the tray. A card drops from the top of the screen when the buds 
 
 | | |
 |---|---|
-| <img src="docs/sound.webp" alt="Ten-band equalizer for OnePlus Nord Buds 4 Pro on Windows, with BassWave, 3D audio and shooter sound"> | <img src="docs/touch.webp" alt="Changing the double tap on the left OnePlus bud from a Windows PC"> |
-| **Equalizer.** Balanced, Bass and Serenade, plus up to three ten-band curves you draw, saved on the buds. BassWave, 3D audio and shooter sound. | **Touch controls.** Choose what tap, double tap, triple tap, hold and slide do on each bud. |
-| <img src="docs/apps.webp" alt="Per-app rules: noise mode, equalizer and game mode that change with the Windows app in front"> | <img src="docs/buds.webp" alt="Settings for the buds: auto-pause, game mode, low latency, two devices, Swift Pair, pop-ups and voice prompts"> |
-| **Per-app rules.** Noise, equalizer and game mode follow the app in front, and go back when you leave it. | **The buds.** Auto-pause, game mode, low latency, two devices, Swift Pair, voice prompt volume, find my buds. |
+| <img src="docs/sound.webp" alt="Ten-band equalizer for OnePlus Nord Buds 4 Pro on Windows, with BassWave, 3D audio and shooter sound"> | <img src="docs/touch.webp" alt="Setting a triple tap on the left bud to mute the microphone of a Windows PC"> |
+| **Equalizer.** The sounds your buds come with, plus curves you draw, saved on the buds. BassWave, 3D audio and shooter sound where the buds have them. | **Touch controls.** Choose what each touch does on each bud. A tap or a hold can also act on the PC: mute the microphone, take a screenshot, lock it, open an app or press keys. |
+| <img src="docs/devices.webp" alt="The Devices view: the earbuds between a Windows laptop that is playing and a connected phone"> | <img src="docs/apps.webp" alt="Per-app rules: noise mode, equalizer and game mode that change with the Windows app in front"> |
+| **Two devices.** See whether the PC or the phone is playing, with a pop-up when it switches. Keep the priority on Automatic or pick a device. | **Per-app rules.** Noise, equalizer and game mode follow the app in front, and go back when you leave it. Make the same choice in an app three times, and earmark offers to remember it. |
+| <img src="docs/buds.webp" alt="Settings for the buds: auto-pause, game mode, low latency, Swift Pair, Someone's talking and pop-ups"> | <img src="docs/enco.webp" alt="earmark connected to OPPO Enco X4, with adaptive noise control and the battery of each bud and the case"> |
+| **The buds.** Auto-pause, game mode, low latency, Swift Pair, voice prompt volume, find my buds. | **Other models.** The same app with OPPO Enco X4: other noise modes and sounds, and the shared 3D design. |
 
-- **Noise control:** Low, Medium, Max, Smart, Off and Transparency. `Ctrl` + `Alt` + `N` flips between noise cancelling and transparency from anywhere.
+- **Noise control:** every mode your buds have, such as Low, Medium, Max, Smart, Adaptive and Transparency. `Ctrl` + `Alt` + `N` flips between noise cancelling and transparency from anywhere.
+- **Someone's talking:** switches to transparency while a person near the PC speaks, then back. Off until you turn it on. It listens with the PC's own microphone, on the PC, and keeps nothing.
 - **Battery you can see:** each bud and the case fill with light up to their real level.
-- **A live 3D model:** take a bud out, wear it or put it back, and the model does the same. Radiant Gray or Raven Black, to match your pair.
+- **A live 3D view:** take a bud out, wear it or put it back, and the picture does the same, in light or dark to match your pair.
 - **Light on your PC:** it waits for the buds to report changes instead of asking, and stops drawing when you aren't looking.
 - **Private:** no account and no telemetry. The app talks to your buds and to nothing else.
 
@@ -71,22 +84,15 @@ bin\Release\net9.0-windows\win-x64\earmark.exe
 
 No buds at hand? `earmark.exe --demo` plays every pop-up with made-up ones.
 
-## Supported earbuds
-
-| Earbuds | Status |
-|---|---|
-| OnePlus Nord Buds 4 Pro | Works (tested on one pair, firmware 158.158.105) |
-| Other OnePlus Buds and Nord Buds | Planned |
-| OPPO Enco | Planned |
-
-OnePlus and OPPO buds share HeyMelody and speak the same family of protocol, but each model has its own list of modes and settings, so each one has to be checked on real hardware. If you have a pair and want to help, [open an issue](https://github.com/nirajkhetre/earmark/issues/new) with the model name. Until then, [QuickBuds](https://github.com/spizganed/QuickBuds) supports many more models.
-
 ## FAQ
 
 **Is there a HeyMelody app for Windows or PC?**
-Not an official one: HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for the Nord Buds 4 Pro.
+Not an official one: HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus and OPPO earbuds.
 
-**How do I change noise cancelling on OnePlus Nord Buds 4 Pro from a laptop?**
+**Will it work with my earbuds?**
+If they are OnePlus or OPPO earbuds that use HeyMelody, they are most likely in the [list above](#supported-earbuds). Only the Nord Buds 4 Pro have been tested on a real pair so far, so on other models something may be missing or have another name.
+
+**How do I change noise cancelling on OnePlus or OPPO earbuds from a laptop?**
 Open earmark and pick a level, press `Ctrl` + `Alt` + `N`, or set a rule so it changes with the app you're using.
 
 **Do I still need my phone?**
@@ -103,8 +109,11 @@ No. It is unofficial and not affiliated with either.
 
 ## Known limits
 
-- Find my buds, two devices and voice prompt volume are built from the protocol notes and not yet confirmed on real buds.
+- Find my buds, shooter sound, voice prompt volume, turning two devices on or off, choosing a priority device and disconnecting one are built from the protocol notes and not yet confirmed on real buds.
 - The ring refuses to start while a bud is in an ear.
+- Touches that act on the PC need earmark running. Without it, those touches do nothing.
+- Someone's talking can't tell voices apart, so your own voice counts too. A ringtone or steady knocking can also set it off, and it can miss speech in a loud room.
+- For models other than the Nord Buds 4 Pro, the names of the sounds come from protocol notes and may differ from HeyMelody.
 - The case light in the model turns red at 20% or less. That is an estimate, because OnePlus doesn't publish the figure.
 
 ## For developers
@@ -122,7 +131,8 @@ To work on the look with made-up data, run `python -m http.server` here and open
 `dotnet publish -c Release --self-contained` makes the single file on the releases page.
 
 - **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes; it never polls. The window only shows what the buds report, so every change is read back.
-- **Window (`ui.html`, `stage.js`).** WebView2 with plain WebGL2 and no library. The 3D model is built from scratch by `model/build.py` (numpy, scipy, scikit-image) into `buds.bin`; run it again only to change the shape.
+- **Models (`Models.cs`).** One line for each model: its noise modes, sounds, switches and touches.
+- **Window (`ui.html`, `stage.js`).** WebView2 with plain WebGL2 and no library. The 3D model is built from scratch by `model/build.py` (numpy, scipy, scikit-image) into `buds.bin`, and with `common` into `common.bin`, the design the other models share; run it again only to change a shape.
 - **Pop-ups (`Popup.cs`, `pop.html`).** They load when the buds connect, sleep between cards, never take the focus, and stay away while an exclusive full-screen game or a presentation owns the screen.
 - **Sounds (`model/sound.py`).** Composed from scratch with numpy, scipy and ffmpeg into `sounds/`.
 - **Website (`index.html`).** GitHub Pages serves this folder as it is, so the site runs the same `stage.js`, `pop.html` and `ui.html` as the app.

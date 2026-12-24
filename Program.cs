@@ -9,7 +9,16 @@ namespace Earmark;
 /// <summary>While App is in front the buds use these settings. Null leaves that setting alone. Eq is a name, because the buds renumber curves.</summary>
 public sealed record Rule(string App, string? Noise, string? Eq, bool? Game);
 /// <param name="Popups">loud, silent or off.</param>
-public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud");
+/// <param name="Talk">Switch to transparency while someone near the PC is speaking.</param>
+public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null);
+
+/// <summary>Something chosen by hand in one app, and in how many visits in a row. What: noise, eq or game.</summary>
+public sealed record Habit(string App, string What, string Value, int Times, bool Asked = false)
+{
+    /// <param name="before">The habit as it was when this visit to the app began, so changing your mind counts once.</param>
+    public static Habit Next(Habit? before, string app, string what, string value) =>
+        before?.Value == value ? before with { Times = before.Times + 1 } : new(app, what, value, 1);
+}
 
 internal static class Program
 {
@@ -19,6 +28,7 @@ internal static class Program
         switch (args.FirstOrDefault())
         {
             case "--check": return Check.Protocol();
+            case "--hear": return Check.Hear(args[1..]);
             case "--try": return Check.Live().GetAwaiter().GetResult();
             case "--demo":
                 ApplicationConfiguration.Initialize();
@@ -69,6 +79,15 @@ public sealed class App : ApplicationContext
     private readonly Moments _moments = new();
     private string? _ruled; // the app whose rule just ran, until that has been told
     private bool _settling, _here;
+    private readonly Voice _voice;
+    private string? _calm; // the noise mode to go back to when nobody is speaking any more
+    private bool _heard;   // someone spoke and that just changed the noise mode, until it has been told
+    private (int Dev, int Act, long At) _touch;
+    private readonly System.Windows.Forms.Timer _habit = new() { Interval = 4000 }; // someone stepping through the levels hasn't chosen yet
+    private readonly HashSet<string> _chose = [];
+    private readonly Dictionary<string, Habit?> _visit = [];
+    private string? _front; // the app the person is in; earmark itself doesn't count
+    private Habit? _offer;
 
     public App(string[]? shot, bool tray, WaitHandle open)
     {
@@ -77,6 +96,9 @@ public sealed class App : ApplicationContext
         _tray = new NotifyIcon { Icon = Mark(SystemInformation.SmallIconSize), Text = "earmark: looking for your buds", Visible = shot == null, ContextMenuStrip = Menu() };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Show(); };
         _buds.Changed += () => { var json = _buds.State.Json(); _ui.BeginInvoke(() => Refresh(json)); };
+        _buds.Tapped += (dev, act) => _ui.BeginInvoke(() => Touched(dev, act));
+        _voice = new Voice(on => _ui.BeginInvoke(() => Heard(on)), why => _ui.BeginInvoke(() => Say(why)));
+        _habit.Tick += (_, _) => { _habit.Stop(); foreach (var what in _chose.ToList()) Learn(what); _chose.Clear(); };
         _buds.Start();
 
         _hotkey = new Hotkey(() => Do(() => _buds.Noise(_buds.State.Noise == "clear" ? "max" : "clear")));
@@ -93,7 +115,9 @@ public sealed class App : ApplicationContext
         var s = _buds.State;
         if (s.Connected && !_here) { _active = null; _settle.Start(); } // the app may have been in front already
         _here = s.Connected;
-        _tray.Text = s.Connected ? $"Left {s.Ears[1].Level}%  Right {s.Ears[2].Level}%" : "earmark: buds not connected";
+        if (!_settling && s.Noise != "clear") _calm = null; // changed by hand in the meantime, and that wins
+        _voice.Listen(_shot == null && _settings.Talk && s.Connected && (s.Ears[1].Worn || s.Ears[2].Worn) && (_calm != null || Cancels(s.Noise)));
+        _tray.Text = s.Connected ? string.Join("  ", new[] { (s.Neck ? "Battery" : "Left", 1), ("Right", 2) }.Where(p => s.Ears[p.Item2].Level != null).Select(p => $"{p.Item1} {s.Ears[p.Item2].Level}%")) : "earmark: buds not connected";
         Tell(json);
     }
 
@@ -102,13 +126,27 @@ public sealed class App : ApplicationContext
     {
         if (_shot != null || _settling) return; // a rule changes several things in a row; they are told as one when it is done
         var news = _moments.Next(_buds.State, _ruled);
+        foreach (var n in news.Where(n => n.App == null && n.Kind is "noise" or "eq" or "game" && _front != null)) { _chose.Add(n.Kind); _habit.Stop(); _habit.Start(); }
+        if (_heard) news = [.. news.Select(n => n.Kind == "noise" ? n with { Kind = "talk", App = null } : n)];
         _ruled = null;
-        if (_settings.Popups == "off") return;
-        if (_buds.Linked) _popup ??= new Popup(Show, () => { if (!_buds.Linked) Drop(); }); // loads while the buds are still answering, so the first pop-up is instant
-        if (Form.ActiveForm is Window || !Popup.Welcome()) news.Clear();
-        _popup?.Tell(json, news, _settings.Finish, _settings.Popups == "loud");
+        _heard = false;
+        Pop(json, news);
+    }
+
+    private void Pop(string json, List<Moment> news)
+    {
+        if (_shot != null || _settings.Popups == "off") return;
+        if (_buds.Linked) _popup ??= NewPopup(); // loads while the buds are still answering, so the first pop-up is instant
+        if (!Popup.Welcome()) news.Clear();
+        if (Form.ActiveForm is Window) news.RemoveAll(n => n.Kind != "mic"); // the window shows everything else itself
+        _popup?.Tell(json, news, _settings.Finish, Loud);
         if (!_buds.Linked && _popup is { Visible: false }) Drop();
     }
+
+    private Popup NewPopup() => new(Show, Keep, () => { if (!_buds.Linked) Drop(); });
+
+    /// <summary>Silent while the sound comes from another device: a chime from here would pull the buds away from it.</summary>
+    private bool Loud => _settings.Popups == "loud" && _buds.State.On is not { ThisPc: false };
 
     /// <summary>Without buds there is nothing to tell, so the pop-up's browser goes away.</summary>
     private void Drop() { _popup?.Dispose(); _popup = null; }
@@ -135,23 +173,83 @@ public sealed class App : ApplicationContext
             if (login.Checked) k.SetValue("earmark", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("earmark", false);
         };
         m.Items.Add(login);
-        m.Items.Add("Quit", null, async (_, _) => { _tray.Visible = false; Drop(); _settling = true; await Undo(); _hotkey.DestroyHandle(); _buds.Dispose(); ExitThread(); });
+        m.Items.Add("Quit", null, async (_, _) => { _tray.Visible = false; Drop(); _settling = true; if (_calm is { } calm) await _buds.Noise(calm); await Undo(); _hotkey.DestroyHandle(); _buds.Dispose(); ExitThread(); });
         m.Opening += (_, _) =>
         {
             using var k = Registry.CurrentUser.OpenSubKey(RunKey);
             login.Checked = k?.GetValue("earmark") != null;
-            var now = _buds.State.Noise is "mid" or "low" or "smart" ? "max" : _buds.State.Noise;
-            foreach (var i in m.Items.OfType<ToolStripMenuItem>().Where(i => i.Tag != null)) { i.Checked = (string)i.Tag! == now; i.Enabled = _buds.State.Connected; }
+            var now = Cancels(_buds.State.Noise) ? "max" : _buds.State.Noise;
+            foreach (var i in m.Items.OfType<ToolStripMenuItem>().Where(i => i.Tag != null)) { i.Checked = (string)i.Tag! == now; i.Enabled = _buds.State.Connected && _buds.State.Bit((string)i.Tag!) != null; }
         };
         return m;
     }
+
+    /// <summary>A touch on a bud, which may be set to do something on this PC.</summary>
+    private void Touched(int dev, int act)
+    {
+        long now = Environment.TickCount64;
+        if (_touch.Dev == dev && _touch.Act == act && now - _touch.At < 700) return; // the buds can report one double tap twice
+        _touch = (dev, act, now);
+        if (_settings.Taps?.Find(t => t.Dev == dev && t.Act == act) is not { } tap) return;
+        try { if (Pc.Run(tap) is { } m) Pop(_buds.State.Json(), [m]); }
+        catch (Exception e) when (e is COMException or System.ComponentModel.Win32Exception or InvalidCastException) { Say("Windows wouldn't do that: " + e.Message); }
+    }
+
+    /// <summary>Someone near the PC started speaking, or has been quiet for a while.</summary>
+    private async void Heard(bool on)
+    {
+        if (_settling || !_buds.State.Connected) return;
+        var back = _calm;
+        if (on ? !Cancels(_buds.State.Noise) : back == null) return;
+        _calm = on ? _buds.State.Noise : null;
+        _settling = true;
+        try { await _buds.Noise(on ? "clear" : back!); }
+        finally { _settling = false; _heard = on; _ruled = ""; Refresh(_buds.State.Json()); }
+    }
+
+    private static bool Cancels(string? noise) => noise is "low" or "mid" or "max" or "smart" or "adaptive";
+
+    /// <summary>Counts what was just chosen by hand in this app, and the third visit in a row offers to remember it. Asks once, never again.</summary>
+    private void Learn(string what)
+    {
+        var value = what switch { "noise" => _buds.State.Noise, "eq" => _buds.State.EqName, _ => Game() ? "on" : "off" };
+        if (_front is not { } app || value == null) return;
+        var rule = _settings.Rules.Find(r => r.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+        if (value == what switch { "noise" => rule?.Noise, "eq" => rule?.Eq, _ => rule?.Game switch { true => "on", false => "off", _ => null } }) return;
+        var rest = (_settings.Habits ?? []).ToList();
+        var old = rest.Find(h => h.App == app && h.What == what);
+        if (!_visit.TryGetValue(what, out var before)) _visit[what] = before = old;
+        var now = Habit.Next(before, app, what, value);
+        bool ask = now is { Times: >= 3, Asked: false } && _settings.Popups != "off" && Form.ActiveForm is not Window && Popup.Clickable();
+        if (old != null) rest.Remove(old);
+        Save(_settings with { Habits = [.. rest, now with { Asked = now.Asked || ask }] });
+        if (!ask) return;
+        _offer = now;
+        Pop(_buds.State.Json(), [new("ask", Name: value, App: app, Also: [what])]);
+    }
+
+    /// <summary>They said yes: the habit becomes a rule.</summary>
+    private void Keep()
+    {
+        if (_offer is not { } h) return;
+        _offer = null;
+        int at = _settings.Rules.FindIndex(r => r.App.Equals(h.App, StringComparison.OrdinalIgnoreCase));
+        var was = at < 0 ? new Rule(h.App, null, null, null) : _settings.Rules[at];
+        var made = h.What switch { "noise" => was with { Noise = h.Value }, "eq" => was with { Eq = h.Value }, _ => was with { Game = h.Value == "on" } };
+        Save(_settings with { Rules = at < 0 ? [.. _settings.Rules, made] : [.. _settings.Rules.Select((r, i) => i == at ? made : r)] });
+        SendRules();
+        _settle.Start();
+        Pop(_buds.State.Json(), [new("kept", App: h.App)]);
+    }
+
+    private void Say(string text) { if (text != "") _window?.Post(JsonSerializer.Serialize(new { type = "said", text })); }
 
     private async void Do(Func<Task<string?>> action)
     {
         string? said;
         try { said = await action(); }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or JsonException) { said = "That request didn't make sense."; }
-        if (said != null) _window?.Post(JsonSerializer.Serialize(new { type = "said", text = said }));
+        if (said != null) Say(said);
         Refresh(_buds.State.Json()); // puts a refused control back where the buds really are
     }
 
@@ -177,7 +275,23 @@ public sealed class App : ApplicationContext
             case "bass": Do(() => _buds.BassLevel(I("level"))); break;
             case "gameSound": Do(() => _buds.GameSound(I("kind"))); break;
             case "prompt": Do(() => _buds.PromptVolume(I("level"))); break;
-            case "gesture": Do(() => _buds.SetGesture(I("dev"), I("act"), I("fn"))); break;
+            case "gesture": // back to something the buds do by themselves
+                SetTap(I("dev"), I("act"), null);
+                Do(() => _buds.SetGesture(I("dev"), I("act"), I("fn")));
+                break;
+            case "tap":
+                SetTap(I("dev"), I("act"), m.GetProperty("tap").Deserialize<Tap>(Json));
+                Do(() => _buds.SetGesture(I("dev"), I("act"), Buds.Hush)); // or the buds would do their own thing as well
+                break;
+            case "programs": Task.Run(() => { var all = Pc.Apps(); _ui.BeginInvoke(() => _window?.Post(JsonSerializer.Serialize(new { type = "programs", programs = all }, Json))); }); break;
+            case "prefer": Do(() => _buds.Prefer(m.GetProperty("id").GetString()!)); break;
+            case "link": Do(() => _buds.Link(m.GetProperty("id").GetString()!, B("on"))); break;
+            case "connect": Task.Run(() => { bool ok = Audio.Connect(); _ui.BeginInvoke(() => Say(ok ? "Looking for them. Is the case open?" : "Pair them with this PC first, in Windows Bluetooth settings.")); }); break;
+            case "talk":
+                Save(_settings with { Talk = B("on") });
+                if (!_settings.Talk) Heard(false);
+                Refresh(_buds.State.Json());
+                break;
             case "ring": Do(() => _buds.Ring(B("on"))); break;
             case "rules":
                 Save(_settings with { Rules = m.GetProperty("rules").Deserialize<List<Rule>>(Json)! });
@@ -188,18 +302,25 @@ public sealed class App : ApplicationContext
                 Save(_settings with { Popups = m.GetProperty("mode").GetString()! });
                 if (_settings.Popups == "off") { Drop(); break; }
                 if (!_buds.Linked) break;
-                _popup ??= new Popup(Show, () => { if (!_buds.Linked) Drop(); });
-                _popup.Tell(_buds.State.Json(), [new("link", _buds.State.Ears[1].Out == _buds.State.Ears[2].Out ? 2 : _buds.State.Ears[1].Out ? 0 : 1)], _settings.Finish, _settings.Popups == "loud"); // a taste of it
+                _popup ??= NewPopup();
+                _popup.Tell(_buds.State.Json(), [new("link", _buds.State.Ears[1].Out == _buds.State.Ears[2].Out ? 2 : _buds.State.Ears[1].Out ? 0 : 1)], _settings.Finish, Loud); // a taste of it
                 break;
             case "apps": SendRules(); break;
         }
+    }
+
+    private void SetTap(int dev, int act, Tap? tap)
+    {
+        var rest = (_settings.Taps ?? []).Where(t => t.Dev != dev || t.Act != act);
+        Save(_settings with { Taps = tap == null ? [.. rest] : [.. rest, tap with { Dev = dev, Act = act }] });
+        SendRules();
     }
 
     private void SendRules()
     {
         var open = System.Diagnostics.Process.GetProcesses().Where(p => p.MainWindowHandle != 0 && p.Id != Environment.ProcessId)
             .Select(p => p.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-        _window?.Post(JsonSerializer.Serialize(new { type = "rules", rules = _settings.Rules, apps = open, finish = _settings.Finish, popups = _settings.Popups }, Json));
+        _window?.Post(JsonSerializer.Serialize(new { type = "rules", rules = _settings.Rules, apps = open, finish = _settings.Finish, popups = _settings.Popups, taps = _settings.Taps ?? [], talk = _settings.Talk }, Json));
     }
 
     private void Save(Settings s)
@@ -224,6 +345,9 @@ public sealed class App : ApplicationContext
         string app;
         try { app = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; }
         catch (ArgumentException) { return; }
+        if (_calm != null) { _settle.Start(); return; } // someone is speaking: rules wait until the room is shut out again
+        if (app != _front && app != "explorer" && !app.EndsWith("Host")) { _front = app; _visit.Clear(); _chose.Clear(); _habit.Stop(); }
+        else if (app != _front) _front = null; // the desktop and the Start menu aren't apps anyone sets the buds up for
         var rule = _settings.Rules.Find(r => r.App.Equals(app, StringComparison.OrdinalIgnoreCase));
         if (rule == _active) return;
 
@@ -236,7 +360,7 @@ public sealed class App : ApplicationContext
             _before = (_buds.State.Noise, _buds.State.EqName, Game());
             if (rule.Noise != null) await _buds.Noise(rule.Noise);
             if (rule.Eq != null) await PickEq(rule.Eq);
-            if (rule.Game is { } on) await _buds.Switch(0x28, on);
+            if (rule.Game is { } on) await _buds.Switch(_buds.State.Game, on);
         }
         finally { _settling = false; _ruled = rule?.App ?? ""; Refresh(_buds.State.Json()); }
     }
@@ -248,13 +372,13 @@ public sealed class App : ApplicationContext
         _active = null;
         if (was.Noise != null && was.Noise == _buds.State.Noise && _before.Noise != null) await _buds.Noise(_before.Noise);
         if (was.Eq != null && was.Eq == _buds.State.EqName && _before.Eq != null) await PickEq(_before.Eq);
-        if (was.Game != null && was.Game == Game()) await _buds.Switch(0x28, _before.Game);
+        if (was.Game != null && was.Game == Game()) await _buds.Switch(_buds.State.Game, _before.Game);
     }
 
-    private bool Game() => _buds.State.Switches.GetValueOrDefault(0x28);
+    private bool Game() => _buds.State.Switches.GetValueOrDefault(_buds.State.Game);
     private async Task PickEq(string name)
     {
-        int id = _buds.State.Custom.Find(c => c.Name == name)?.Id ?? Array.IndexOf(State.BuiltIn, name);
+        int id = _buds.State.Custom.Find(c => c.Name == name)?.Id ?? Array.Find(_buds.State.Sounds, x => x.Name == name)?.Id ?? -1;
         if (id >= 0) await _buds.SelectEq(id);
     }
 

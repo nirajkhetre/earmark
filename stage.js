@@ -1,5 +1,5 @@
 'use strict';
-/* The 3D stage: the buds and their case (buds.bin, built by model/build.py), lit like a product shoot.
+/* The 3D stage: the buds and their case (buds.bin and common.bin, built by model/build.py), lit like a product shoot.
    Plain WebGL2, no library. Everything is in millimetres; every movement is a critically damped spring. */
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -76,16 +76,16 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec3 o, w, on, wn; in float a; out vec4 c;
 uniform int kind; uniform vec3 eye, skin, led, glow, tipDir; uniform vec4 ball0, ball1; uniform mat4 toCase;
-uniform float pearl, sheen, pit, grille, touch, slide, tap, fade, juice, flow, time, sink; uniform vec4 level; uniform vec3 tint; uniform vec2 wave; uniform sampler2D logo; uniform vec3 paper; uniform float wall; uniform vec4 crop; uniform float cropR;
+uniform float form[7]; uniform bool own; uniform float pearl, sheen, pit, grille, touch, slide, tap, fade, juice, flow, time, sink; uniform vec4 level; uniform vec3 tint; uniform vec2 wave; uniform float lit; uniform sampler2D logo; uniform vec3 paper; uniform float wall; uniform vec4 crop; uniform float cropR;
 ${LIGHT}
 float pill(vec2 q, float l, float r) { q.y -= clamp(q.y, -l, l); return length(q) - r; }
 vec2 turn(vec2 q, float t) { float C = cos(t), D = sin(t); return vec2(C * q.x + D * q.y, C * q.y - D * q.x); }
 float cover(float d) { float e = fwidth(d) * .75; return smoothstep(e, -e, d); }
 float inside(vec3 p) {  // how far a point is inside the case outline at the seam (see build.py)
-  float hw = 31. * pow(max(1. - pow(8.5 / 25., 3.), 0.), 1. / 3.);
+  float A = form[0], N = form[2], S = pow(form[6] / form[1], N), hw = A * pow(max(1. - S, 0.), 1. / N);
   vec2 e = vec2(p.x - .02, p.x + .02);
-  vec2 rr = pow(pow(abs(e) / 31., vec2(3.)) + pow(8.5 / 25., 3.), vec2(1. / 3.));
-  vec2 z = 6.7 + 6.3 * (1. - pow(min(rr, 1.), vec2(2.4)));
+  vec2 rr = pow(pow(abs(e) / A, vec2(N)) + S, vec2(1. / N));
+  vec2 z = form[3] + form[4] * (1. - pow(min(rr, 1.), vec2(form[5])));
   float m = (z.y - z.x) / .04;
   return max(abs(p.x) - hw, (abs(p.z) - (z.x + z.y) * .5) / sqrt(1. + m * m));
 }
@@ -97,10 +97,14 @@ void main() {
   if (kind == 0) {
     float d, m;
     rough = .34;
+    if (!own) {              // the common design: one long microphone at the top of the stem, one polished ring near its foot
+      if (on.z > .2) { vec2 q = o.xy - vec2(-8.3, 4.2); d = pill(q, 1.35, .40); m = cover(d); N = normalize(N - vec3(normalize(q + 1e-4) * smoothstep(.28, .0, d) * (1. - m) * .5, 0.)); al = mix(al, vec3(.010), m); coat *= 1. - m; f0 = mix(f0, .012, m); ao = mix(ao, .5, m); }
+      d = abs(o.y + 18.9) - .36; m = cover(d) * step(o.x, -4.); al = mix(al * (1. - .55 * smoothstep(.16, .02, d) * step(o.x, -4.)), vec3(.90, .885, .86), m); metal = m; rough = mix(rough, .17, m); N = normalize(N + vec3(0., (o.y + 18.9) * 1.1 * m, 0.));
+    }
     // the hair-line where the two halves of the shell meet
-    d = abs(o.x + 3.3 - o.y * .10 + o.y * o.y * .012); float seamK = smoothstep(.10, .03, d) * smoothstep(-2., 1., o.x + 6.4) * step(-9.6, o.y);
+    d = abs(o.x + 3.3 - o.y * .10 + o.y * o.y * .012); float seamK = smoothstep(.10, .03, d) * smoothstep(-2., 1., o.x + 6.4) * step(-9.6, o.y) * float(own);
     al *= 1. - mix(.45, .15, smoothstep(.0, .3, skin.g)) * seamK;
-    if (on.z > .2) {
+    if (own && on.z > .2) {
       // the two microphone slots on the side
       vec2 q = turn(o.xy - vec2(.7, -.2), -.44); d = pill(q, 1.15, .52); m = cover(d);
       float lipK = smoothstep(.34, .0, d) * (1. - m); N = normalize(N - vec3(turn(normalize(q + 1e-4), .44) * lipK * .55, 0.));
@@ -122,7 +126,7 @@ void main() {
       float ring = exp(-dot(q, q) / (.7 + tap * tap * 26.)) * pow(1. - tap, 1.3) * step(.001, tap);
       add += glow * (in_ * (touch * .9 + ring * 2.2) + in_ * run * step(-1.5, slide) * 1.8 + smoothstep(2.6, .0, max(d, 0.)) * touch * .16);
     }
-    if (on.x > .25 && o.y < -17.) {
+    if (own && on.x > .25 && o.y < -17.) {
       // charging contacts and the voice microphone at the foot of the stem
       vec2 q = vec2(abs(o.z) - 1.72, o.y + 21.3); d = length(q) - .74; m = cover(d);
       vec2 b = vec2(q.x * sign(o.z), q.y) / .74; float h = sqrt(max(0., 1. - dot(b, b) * .9));
@@ -141,9 +145,12 @@ void main() {
     }
   } else if (kind == 4) {
     rough = .46; coat = pearl * .35;
+    if (!own) {              // the pebble wears its shine as a thin band where it opens, instead of a name
+      float d = abs(o.y - form[6] + .62) - .34, m = cover(d); al = mix(al * (1. - .5 * smoothstep(.16, .02, d)), vec3(.90, .885, .86), m); metal = m; rough = mix(rough, .17, m); N = normalize(N + vec3(0., (o.y - form[6] + .62) * 1.1 * m, 0.));
+    }
     if (on.z > .3) {
       vec2 q = vec2(o.x / 23.4 + .5, .5 - (o.y + .2) / 5.85); vec2 e = fwidth(q);
-      if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) {
+      if (own && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) {
         float m = texture(logo, q).r, up = texture(logo, q + vec2(0., .035)).r, side = texture(logo, q + vec2(.008, 0.)).r;
         N = normalize(N + vec3(side - m, m - up, 0.) * .35); metal = m; rough = mix(rough, .16, m);
         vec3 R0 = reflect(normalize(w - eye), normalize(wn)); al = mix(al, mix(vec3(.13, .135, .14), vec3(.98), smoothstep(-.10, .26, -R0.x + R0.y * .5 - (q.x - .42) * .55)), m);
@@ -167,6 +174,22 @@ void main() {
     if (alpha < .004) discard;
     rough = .8; f0 = .03; coat = 0.; al *= 1. + .25 * exp(-max(h, 0.) * 1.3) * step(.5, sink);
     float far = length(w - ball0.xyz) - wave.x; add += tint * wave.y * exp(-far * far * .055) * (1. - flat_);   // the sound that spreads when a bud seals
+  }
+  else if (kind >= 7) {
+    // the laptop and the phone: the shell of the case again, with dark glass let into it
+    rough = .42; coat = pearl * .6;
+    if (on.z > .9 && kind == 7) {
+      vec2 k = o.xy - vec2(0., 3.7), cell = vec2(2.72, 2.35), g = (fract(k / cell + .5) - .5) * cell;
+      float m = cover(length(max(abs(g) - vec2(.82, .66), 0.)) - .26) * step(abs(k.x), cell.x * 6.5) * step(abs(k.y), cell.y * 2.5);
+      al = mix(al, al * .30 + .004, m); coat *= 1. - .8 * m;
+      al *= 1. - .30 * smoothstep(.16, .05, abs(length(max(abs(o.xy - vec2(0., -8.1)) - vec2(5.9, 2.7), 0.)) - .5));
+    } else if (on.z > .9) {
+      vec2 h = kind == 8 ? vec2(19.2, 12.2) : vec2(7.05, 14.45); float R = kind == 8 ? .8 : 1.9, m = cover(length(max(abs(o.xy) - h + R, 0.)) - R), env = pow(max(1. - o.x * o.x / (h.x * h.x), 0.), 1.5), ln = 0.;
+      for (int i = 0; i < 5; i++) { float j = float(i) - 2., y = o.y + (sin(o.x * .46 + time * 2.9 + j * .5) * 2.1 + sin(o.x * .21 - time * 1.8 + j * .8) * 1.5) * env * (1. - .10 * j * j) + j * .22; ln += exp(-y * y * 9.) * (1. - .22 * abs(j)); }
+      al = mix(al, vec3(.007, .009, .011), m); rough = mix(rough, .16, m); f0 = mix(f0, .022, m); coat *= 1. - m;
+      if (kind == 9) al = mix(al, vec3(.05), cover(length(o.xy - vec2(0., 12.7)) - .42));
+      add += m * lit * glow * (ln * env * .95 + .07 + .10 * exp(-o.y * o.y * .02) * env);
+    }
   }
   else if (kind == 3) { float in_ = smoothstep(9.95, 11.2, o.y); rough = mix(.5, .30, in_); f0 = mix(.04, .055, in_); coat = 0.; }
   else { rough = .5; coat = 0.; }
@@ -213,7 +236,7 @@ const BACK = `#version 300 es
 precision highp float;
 in vec2 q; out vec4 c;
 uniform vec3 eye, paper, ink; uniform mat4 IVP; uniform vec2 px; uniform float t, floorY, noise, hush, focus, lines; uniform vec2 calm;
-uniform vec4 drop[3]; uniform vec4 dropSize[3]; uniform vec4 ripple[2];
+uniform vec4 drop[5]; uniform vec4 dropSize[5]; uniform vec4 flow; uniform float stream, beat; uniform vec4 ripple[2];
 float wob(vec2 p, float t) {   // the din of a room: several slow waves riding on each other
   return sin(p.x * 3.1 + t * .9 + p.y * 2.3) * .42 + sin(p.x * 7.3 - t * 1.4 + p.y * 5.1) * .27 + sin(p.x * 15.7 + t * 2.3 - p.y * 9.) * .16 + sin(p.x * 31. - t * 3.1 + p.y * 17.) * .10;
 }
@@ -235,9 +258,16 @@ void main() {
     L *= (1. - .92 * exp(-pow(dot(head, head), 2.))) * (1. - .85 * exp(-pow(dot(foot, foot), 2.)));
     col = mix(col, ink, L * smoothstep(1.02, .55, abs(q.y)));
   }
+  if (stream > .003) {         // sound on its way from a device into the buds
+    vec2 v = flow.zw - flow.xy, r = p - flow.xy; float len = length(v); v /= len; float u = dot(r, v) / len, n = dot(r, vec2(-v.y, v.x));
+    float wide = mix(.13, .27, smoothstep(0., .5, u)) * mix(1., .26, smoothstep(.5, 1.05, u));       // as wide as the screen it leaves, then gathered in by the buds
+    float w = n / wide + beat * .36 * (sin(u * 10. - t * 4.4 + n * 4.) + .45 * sin(u * 21. - t * 6.8 - n * 6.)) * smoothstep(.02, .35, u) * smoothstep(1.12, .72, u);
+    float f = abs(fract(w * 5.5) - .5) / 5.5, e = fwidth(w) * .62, L = smoothstep(e * 1.9, e * .5, f) * smoothstep(1., .80, abs(w)) * smoothstep(.06, .30, u) * smoothstep(1.16, .94, u);
+    col = mix(col, ink, L * stream * (.34 + .40 * beat * (.5 + .5 * sin(u * 7. - t * 3.6))));
+  }
   if (d.y < -.001) {           // soft shadows where the set turns into a floor
     vec3 g = eye + d * ((floorY - eye.y) / d.y); float s = 1.;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
       vec2 u = g.xz - drop[i].xz; float C = cos(dropSize[i].z), D = sin(dropSize[i].z); u = vec2(C * u.x - D * u.y, D * u.x + C * u.y);
       float up = max(drop[i].y - floorY, 0.), b = 1. + up * .028; vec2 e = u / (dropSize[i].xy * b);
       s *= 1. - drop[i].w * exp(-dot(e, e) * 1.4) / (b * b);
@@ -250,6 +280,8 @@ void main() {
 
 const FINISH = {
   gray: { bud: [.475, .48, .488], tip: [.50, .505, .512], shell: [.645, .648, .655], inner: [.62, .623, .63], pearl: .17, sheen: 1 },
+  light: { bud: [.53, .531, .528], tip: [.56, .56, .557], shell: [.605, .606, .604], inner: [.58, .58, .578], pearl: .19, sheen: 1 },          // the common design
+  dark: { bud: [.026, .030, .037], tip: [.016, .018, .021], shell: [.022, .026, .032], inner: [.014, .016, .019], pearl: .030, sheen: .5 },
   black: { bud: [.0125, .013, .0142], tip: [.0105, .011, .0115], shell: [.0105, .0112, .0116], inner: [.0095, .010, .0103], pearl: .021, sheen: .34 },
 };
 
@@ -273,8 +305,8 @@ function Stage(canvas, buffer, set) {
   const solid = program(VERT, FRAG), back = program(BACK_V, set ? set.frag : BACK);
 
   // ---- meshes ----
-  const size = new DataView(buffer).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
-  const mesh = {};
+  const read = buffer => {
+  const size = new DataView(buffer).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))), mesh = {};
   for (const [name, m] of Object.entries(info.parts)) {
     const vao = gl.createVertexArray(), start = 4 + size + m.at;
     gl.bindVertexArray(vao);
@@ -285,6 +317,30 @@ function Stage(canvas, buffer, set) {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.BYTE, true, 12, 8);
     mesh[name] = { vao, n: m.indices, k: m.scale };
   }
+  gl.bindVertexArray(null);
+  return { info, mesh };
+  };
+  const { info, mesh } = read(buffer), first = { info, mesh: { ...mesh } };
+  let form = info, second = null;                       // form: whose case it is
+  // a slab with round corners and soft edges, lying in the xy plane: laptops and phones are made of them
+  const slab = (w, h, d, r, e) => {
+    const P = [], T = [], N = 44, Q = 5, rows = [[0, d / 2, 0, 1]];
+    for (const s of [1, -1]) for (let q = 0; q <= Q; q++) { const a = (s > 0 ? q : Q - q) / Q * TAU / 4; rows.push([1, s * (d / 2 - e + e * Math.cos(a)), Math.sin(a), s * Math.cos(a)]); }
+    rows.push([0, -d / 2, 0, -1]);
+    for (const [k, z, out, nz] of rows) for (let i = 0; i < N; i++) {
+      const c = Math.floor(i / N * 4), a = (c + (i - c * N / 4) / (N / 4 - 1)) * TAU / 4, x = Math.cos(a), y = Math.sin(a), R = r - e + e * out;
+      P.push(k * ((c === 0 || c === 3 ? 1 : -1) * (w / 2 - r) + x * R), k * ((c < 2 ? 1 : -1) * (h / 2 - r) + y * R), z, x * out, y * out, nz);
+    }
+    for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + (i + 1) % N; T.push(a, a + N, b, b, a + N, b + N); }
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(T), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, 12);
+    return { vao, n: T.length, k: 1 };
+  };
+  gl.vertexAttrib1f(1, 1);                              // nothing shades a slab
+  if (!set) Object.assign(mesh, { deck: slab(40, 27, 1.5, 1.9, .55), screen: slab(40, 26, 1.0, 1.6, .4), phone: slab(15.2, 30, 1.9, 2.7, .7) });
   gl.bindVertexArray(null);
   const none = gl.createVertexArray();
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -299,7 +355,6 @@ function Stage(canvas, buffer, set) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 
   // ---- what is where ----
-  const seat = info.seat, hinge = info.hinge;
   // how a left bud sits in a left ear, and the way it comes in; the right side is the mirror image
   const FIT = [0.1084, 0.6267, -0.0331, 0.7709], IN = [.9, -2.6, 11.2], NEAR = [9, -5, 36], STEM = [[-8.7, 8, 0], [-8.7, -23.6, 0]];
   const pose = (p, r, speed) => ({ p: new Spring(p, speed), r: new Spring(euler(r), speed) });
@@ -314,12 +369,14 @@ function Stage(canvas, buffer, set) {
     paper: new Spring([.86, .865, .872], 3), ink: new Spring([.20, .26, .32], 3), glow: new Spring([.35, .75, 1.], 6), led: new Spring([0, 0, 0], 6),
     ears: [pose([-22, 0, -10], [0, 0, 0], 5), pose([22, 0, -10], [0, 0, 0], 5)], up: [new Spring(0, 4.2), new Spring(0, 4.2)], fit: [new Spring(0, 5), new Spring(0, 5)],
     level: [0, 1, 2].map(() => new Spring(0, 2.1)), juice: [0, 1, 2].map(() => new Spring(0, 3.2)), tint: [0, 1, 2].map(() => new Spring([.05, .5, .66], 4)), flow: [0, 1, 2].map(() => new Spring(0, 3)),
+    tools: [pose([-46, -2, -8], [12, 26, 0], 4.4), pose([46, 0, -4], [6, -26, 0], 4.4)], toolSeen: [new Spring(0, 5), new Spring(0, 5)], lit: [new Spring(0, 4), new Spring(0, 4)],   // a laptop on the left, a phone on the right
+    from: new Spring(0, 2.9), stream: new Spring(0, 4), beat: new Spring(0, 3),                                    // where the sound comes from (0 laptop, 1 phone), and how much there is
     turn: new Spring([0, 0], 5), tilt: new Spring([0, 0], 3.5), touch: new Spring(0, 9),
   };
   let floorY = -34, float = 1, time = 0, last = 0, act = null, hold = false, anchors = {}, running = false, awake = true, busy = true, still = 0, after = () => { };
   const slosh = [0, 1, 2].map(() => ({ x: 0, v: 0, at: null })), ripples = [9, 9];   // a ripple is just its age in seconds
 
-  const springs = [...S.buds, ...S.ears, S.case].flatMap(o => [o.p, o.r]).concat(Object.values(S).flat().filter(s => s instanceof Spring), set?.springs ?? []);
+  const springs = [...S.buds, ...S.ears, ...S.tools, S.case].flatMap(o => [o.p, o.r]).concat(Object.values(S).flat().filter(s => s instanceof Spring), set?.springs ?? []);
 
   function layout() {
     const w = canvas.clientWidth, h = canvas.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
@@ -340,6 +397,7 @@ function Stage(canvas, buffer, set) {
     const spin = qmul(about(1, 0, 0, S.turn.value[1]), about(0, 1, 0, S.turn.value[0]));
     const bob = (k, a) => float * a * Math.sin(time * .9 + k);
     const cp = S.case.p.value, C = mul(qmat(qmul(spin, qnorm(S.case.r.value)), [cp[0], cp[1] + bob(4, .35), cp[2]]), scale(S.size.value));
+    const { seat, hinge, seam, outline: [wide, high, square] } = form;
     const L = mul(mul(mul(C, move(...hinge)), turnX(-S.lid.value * 104 * RAD)), move(-hinge[0], -hinge[1], -hinge[2]));
     const caseQ = qnorm(S.case.r.value), B = [0, 1].map(i => {
       const side = i ? -1 : 1, out = S.out[i].value, up = ease(out / .5), go = ease((out - .32) / .68);
@@ -352,6 +410,8 @@ function Stage(canvas, buffer, set) {
       return { m: mul(mul(qmat(q, c), scale(k)), scale(side, 1, 1)), c, pit: 1 - ease(out / .4), k };
     });
 
+    const T = S.tools.map((t, i) => { const p = t.p.value, up = S.toolSeen[i].value; return mul(qmat(qmul(spin, qnorm(t.r.value)), [p[0], p[1] + bob(6 + i * 2, .5), p[2] - (1 - up) * 26]), scale(.88 + .12 * up)); });
+
     // the surface of the charge: a level plane in the world, tipped a little by whatever sloshes
     const project = p => { const h = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; return [(VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12]) / h, (VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13]) / h]; };
     const onScreen = p => { const [x, y] = project(p); return [(1 + x) / 2 * canvas.clientWidth, (1 - y) / 2 * canvas.clientHeight]; };
@@ -361,8 +421,8 @@ function Stage(canvas, buffer, set) {
       return { c: b.c, Y, mark };
     });
     {                                                          // a low case keeps its charge under the light, so the red shows on bare shell
-      const lo = at(C, [0, -25, 0]), hi = at(C, [0, info.seam, 0]), k = S.size.value, l = full[2] ** 1.35 * .9, Y = lo[1] + (hi[1] - lo[1]) * l, h = Math.abs(l * (25 + info.seam) - 25) / 25;
-      charge.push({ c: cp, Y, mark: [cp[0] + 31 * k * Math.cbrt(1 - Math.min(h, 1) ** 3), Y, cp[2]] });
+      const lo = at(C, [0, -high, 0]), hi = at(C, [0, seam, 0]), k = S.size.value, l = full[2] ** 1.35 * .9, Y = lo[1] + (hi[1] - lo[1]) * l, h = Math.abs(l * (high + seam) - high) / high;
+      charge.push({ c: cp, Y, mark: [cp[0] + wide * k * (1 - Math.min(h, 1) ** square) ** (1 / square), Y, cp[2]] });
     }
     charge.forEach((c, i) => { slosh[i].now = c.c[0]; const x = slosh[i].x, l = Math.hypot(x, 1); if (i > 1 || B[i].pit < .5) c.mark = [c.mark[0], c.mark[1] - x * (c.mark[0] - c.c[0]), c.mark[2]]; c.plane = [x / l, 1 / l, 0, (x * c.c[0] + c.Y) / l]; });
 
@@ -374,8 +434,14 @@ function Stage(canvas, buffer, set) {
     gl.uniform2f(U.px, canvas.width, canvas.height); gl.uniform1f(U.t, time); gl.uniform1f(U.floorY, floorY);
     gl.uniform1f(U.noise, S.noise.value); gl.uniform1f(U.hush, S.hush.value); gl.uniform1f(U.lines, S.lines.value); gl.uniform2fv(U.calm, S.calm.value);
     const yaw = Math.atan2(C[8], C[10]), seen = S.caseSeen.value;
-    gl.uniform4fv(U.drop, [...B.flatMap((b, i) => [b.c[0], b.c[1] - 14, b.c[2], .34 * S.seen[i].value * (1 - b.pit)]), cp[0], cp[1] - 25 * S.size.value, cp[2], .62 * seen * clamp((cp[1] - floorY) / 14)]);
-    gl.uniform4fv(U.dropSize, [11, 9, 0, 0, 11, 9, 0, 0, 27 * S.size.value, 11 * S.size.value, yaw, 0]);
+    gl.uniform4fv(U.drop, [...B.flatMap((b, i) => [b.c[0], b.c[1] - 14, b.c[2], .34 * S.seen[i].value * (1 - b.pit)]), cp[0], cp[1] - 25 * S.size.value, cp[2], .62 * seen * clamp((cp[1] - floorY) / 14), ...T.flatMap((m, i) => [m[12], m[13] - (i ? 15 : 9), m[14], .5 * S.toolSeen[i].value])]);
+    gl.uniform4fv(U.dropSize, [11, 9, 0, 0, 11, 9, 0, 0, 27 * S.size.value, 11 * S.size.value, yaw, 0, 25, 18, -.45, 0, 10, 6, .45, 0]);
+    if (S.stream.value > .003) {                             // the stream swings over the top of the buds when the sound moves
+      const to = project(B[0].c.map((v, j) => (v + B[1].c[j]) / 2)), arm = T.map((m, i) => { const [x, y] = project(at(m, [0, i ? 1 : 5, 0])); return [(x - to[0]) * aspect, y - to[1]]; }), f = S.from.value;
+      const [a, b] = arm.map(([x, y]) => (Math.atan2(y, x) + TAU + 1.5) % TAU - 1.5), [ra, rb] = arm.map(v => Math.hypot(...v)), way = a + (b - a) * f, R = (ra + (rb - ra) * f) * (1 - .45 * Math.sin(Math.PI * clamp(f)));
+      gl.uniform4f(U.flow, to[0] * aspect + Math.cos(way) * R, to[1] + Math.sin(way) * R, to[0] * aspect, to[1]);
+    }
+    gl.uniform1f(U.stream, S.stream.value); gl.uniform1f(U.beat, S.beat.value);
     gl.uniform4fv(U.ripple, B.flatMap((b, i) => { const [x, y] = project(b.c), t = ripples[i]; return [x * aspect, y, t * .95, 1.5 * Math.exp(-t * 1.9) * clamp(t * 12)]; }));
     if (set) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); set.feed(gl, U, { onScreen, buds: B, case: at(C, [0, -8, 0]), ripples, time }); }
     gl.bindVertexArray(none); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -383,7 +449,7 @@ function Stage(canvas, buffer, set) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.CULL_FACE);
     gl.useProgram(solid.p); U = solid.u;
     const k = S.skin.value;
-    gl.uniformMatrix4fv(U.VP, false, VP); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.paper, paper); gl.uniform3fv(U.tipDir, info.tip); gl.uniform1f(U.grille, info.grille);
+    gl.uniformMatrix4fv(U.VP, false, VP); gl.uniform3fv(U.eye, eye); gl.uniform3fv(U.paper, paper); gl.uniform3fv(U.tipDir, info.tip); gl.uniform1f(U.grille, info.grille); gl.uniform1fv(U.form, [...form.outline, form.seam]); gl.uniform1i(U.own, form === info ? 1 : 0);
     gl.uniform1f(U.pearl, k[12]); gl.uniform1f(U.sheen, k[13]); gl.uniform3fv(U.led, S.led.value); gl.uniform3fv(U.glow, S.glow.value); gl.uniformMatrix4fv(U.toCase, false, inverse(C));
     const part = (name, kind, M, color, fade, mirror = false) => {
       if (fade < .004) return;
@@ -411,10 +477,15 @@ function Stage(canvas, buffer, set) {
     gl.uniform1f(U.pit, 0);
     pour(2, 1); part('base', 4, C, k.slice(6, 9), seen); pour(2, 0); part('tray', 2, C, k.slice(9, 12), seen);
     part('lid', 5, L, k.slice(6, 9), seen); if (S.lid.value > .01) part('roof', 3, L, k.slice(9, 12), seen);
+    T.forEach((m, i) => {
+      gl.uniform1f(U.lit, S.lit[i].value); gl.uniform1f(U.juice, 0); const seen = S.toolSeen[i].value, skin = k.slice(6, 9);
+      if (i) return part('phone', 9, m, skin, seen);
+      part('deck', 7, mul(m, mul(move(0, -8, 6), turnX(-90 * RAD))), skin, seen); part('screen', 8, mul(m, mul(move(0, -7.1, -7.4), mul(turnX(-16 * RAD), move(0, 13, 0)))), skin, seen);
+    });
     gl.bindVertexArray(null);
 
     // where things ended up on screen, for labels
-    anchors = { left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))) };
+    anchors = { left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tools: T.map(m => onScreen([m[12], floorY, m[14]])), tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))) };
   }
 
   /** Acts out a gesture in light on the stem: taps, a hold, or a slide. */
@@ -466,7 +537,10 @@ function Stage(canvas, buffer, set) {
     front(on) { awake = on; if (on) this.start(); },
     /** Draws one settled frame: used for still pictures and checks. */
     still() { for (const s of springs) s.jump([...s.to]); draw(); return anchors; },
-    finish(name) { const f = FINISH[name]; S.skin.set([...f.bud, ...f.tip, ...f.shell, ...f.inner, f.pearl, f.sheen]); wake(); },
+    /** Puts on the common design, or with nothing the buds' own again. */
+    dress(buffer) { if (buffer) second ??= read(buffer); form = buffer ? second.info : info; Object.assign(mesh, buffer ? second.mesh : first.mesh); this.finish(this.worn ?? 'gray'); S.skin.jump([...S.skin.to]); wake(); },
+    get own() { return form === info; },
+    finish(name) { this.worn = name; const f = FINISH[form === info ? name : { gray: 'light', black: 'dark' }[name]]; S.skin.set([...f.bud, ...f.tip, ...f.shell, ...f.inner, f.pearl, f.sheen]); wake(); },
     place(o) {
       const put = (t, v) => { if (v.p) t.p.set(v.p); if (v.r) { let q = euler(v.r); const now = t.r.x; if (now.reduce((s, x, i) => s + x * q[i], 0) < 0) q = q.map(x => -x); t.r.set(q); } };
       if ('zoom' in o) S.zoom.set(o.zoom);
@@ -481,7 +555,8 @@ function Stage(canvas, buffer, set) {
       });
       (o.charge || []).forEach((c, i) => { if ('level' in c) S.level[i].set(c.level); S.juice[i].set(c.juice); if (c.tint) S.tint[i].set(c.tint); S.flow[i].set(c.flow ? 1 : 0); });
       if (o.case) { put(S.case, o.case); if ('size' in o.case) S.size.set(o.case.size); if ('lid' in o.case) S.lid.set(o.case.lid); if ('seen' in o.case) S.caseSeen.set(o.case.seen); }
-      for (const k of ['eye', 'look', 'noise', 'hush', 'lines', 'calm', 'paper', 'ink', 'glow', 'led']) if (k in o) S[k].set(o[k]);
+      (o.tools || []).forEach((t, i) => { put(S.tools[i], t); S.toolSeen[i].set(t.seen); S.lit[i].set(t.lit); });
+      for (const k of ['from', 'stream', 'beat', 'eye', 'look', 'noise', 'hush', 'lines', 'calm', 'paper', 'ink', 'glow', 'led']) if (k in o) S[k].set(o[k]);
       wake();
       if ('floor' in o) floorY = o.floor;
       if ('float' in o) float = o.float;
@@ -491,6 +566,10 @@ function Stage(canvas, buffer, set) {
     gesture(side, kind) { act = kind ? { side, kind, t: 0, tap: 0, slide: -2 } : null; if (!kind) S.touch.set(0); wake(); },
   };
 }
+
+/** Shows the buds' own shape, or the common one for models that have none here. */
+let common = null;
+const dress = async (stage, own) => { if (stage && stage.own !== own) stage.dress(own ? null : await (common ??= fetch('common.bin').then(r => r.arrayBuffer()))); };
 
 const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

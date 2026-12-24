@@ -10,6 +10,18 @@
   for (const kind of ['game', 'space', 'bass']) for (const s of [on, off]) for (const x of [{}, { app: '' }, { app: 'valorant' }, { app: 'Visual Studio Code', also: ['noise', 'Bass'] }]) add(`${kind} ${s === on ? 'on' : 'off'} ${JSON.stringify(x)}`, s, { kind, side: 2, ...x });
   for (const noise of modes) for (const x of [{}, { app: '' }, { app: 'valorant' }]) add(`noise ${noise} ${JSON.stringify(x)}`, { ...on, noise }, { kind: 'noise', side: 2, ...x });
   for (const name of ['Balanced', 'Bass', 'Serenade', 'Night bus', 'My very long curve name for the train']) add('eq', on, { kind: 'eq', side: 2, name });
+  for (const name of ['OnePlus 13', "Someone's very long tablet name"]) for (const side of [0, 1]) add('move', on, { kind: 'move', side, name });
+  for (const name of ['on', 'off']) add('mic', on, { kind: 'mic', name }); add('talk', on, { kind: 'talk' });
+  for (const app of ['Spotify', 'Visual Studio Code']) { for (const noise of modes) add('ask', { ...on, noise }, { kind: 'ask', app, name: noise, also: ['noise'] }); add('ask', on, { kind: 'ask', app, name: 'Serenade', also: ['eq'] }); add('ask', on, { kind: 'ask', app, name: 'off', also: ['game'] }); add('kept', on, { kind: 'kept', app }); }
+  // other models: long names, one strength of noise cancelling, six bands, a neckband with one battery
+  const other = { ...on, own: false, name: 'OnePlus BulletsWireless Z2 ANC', modes: ['off', 'clear', 'max', 'adaptive'], game: 6, bass: null, switches: { 6: true, 29: true } }, neck = { ...other, neck: true, ears: { 1: e(100, 1), 2: e(null, 1), 3: e(null) } };
+  for (const [n, s] of Object.entries({ other, neck })) {
+    for (const kind of ['link', 'gone', 'low', 'full']) add(`${kind} ${n}`, s, { kind, side: 2 });
+    for (const noise of other.modes) for (const kind of ['noise', 'in']) add(`${kind} ${noise} ${n}`, { ...s, noise }, { kind, side: kind === 'in' ? 0 : 2 });
+    for (const kind of ['game', 'bass']) add(`${kind} ${n}`, s, { kind, side: 2 });
+  }
+  for (const name of ['Natural Inspiration', 'Dynaudio Original', 'Thundering Bass']) add('eq other', other, { kind: 'eq', side: 2, name });
+  add('eq six', other, { kind: 'eq', side: 2, name: 'Night bus', gains: [4, 2, -1, 1, 3, 2] });
   const cut = [], broke = []; loud = false;
   for (const [n, s, m] of L) {
     state = structuredClone(s); up = false; now = null; $('#words').classList.remove('on');

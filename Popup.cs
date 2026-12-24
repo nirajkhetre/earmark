@@ -5,14 +5,14 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace Earmark;
 
-/// <summary>Something worth a pop-up. Side: 0 left, 1 right, 2 both, 3 the case. App: the rule that caused it ("" when a rule ended). Also: what else changed with it.</summary>
+/// <summary>Something worth a pop-up. Side: 0 left, 1 right, 2 both, 3 the case; for "move" 0 is this PC and 1 another device. App: the rule that caused it ("" when a rule ended). Also: what else changed with it.</summary>
 public sealed record Moment(string Kind, int Side = 2, string? Name = null, int[]? Gains = null, string? App = null, string[]? Also = null);
 
 /// <summary>Compares every look at the buds with the one before it and says what just happened.</summary>
 public sealed class Moments
 {
-    private sealed record Look(bool Here, Ear[] Ears, string? Noise, string? Eq, bool? Game, bool? Space, bool? Bass);
-    private Look _last = new(false, [], null, null, null, null, null);
+    private sealed record Look(bool Here, Ear[] Ears, string? Noise, string? Eq, bool? Game, bool? Space, bool? Bass, Host? On);
+    private Look _last = new(false, [], null, null, null, null, null, null);
     private readonly int?[] _level = new int?[3]; // kept while a level is unknown: the case only reports with a bud in it
 
     /// <param name="app">Set after an app rule ran, so everything it changed is told as one moment.</param>
@@ -23,7 +23,7 @@ public sealed class Moments
         lock (s)
         {
             bool? On(int id) => s.Switches.TryGetValue(id, out var on) ? on : null;
-            now = new(s.Connected, [s.Ears[1], s.Ears[2], s.Ears[3]], s.Noise, s.EqName, On(0x28), On(0x1B), On(0x1D));
+            now = new(s.Connected, [s.Ears[1], s.Ears[2], s.Ears[3]], s.Noise, s.EqName, On(s.Game), On(0x1B), On(0x1D), s.On ?? was.On);
             gains = s.Custom.Find(c => c.Id == s.Eq)?.Gains;
         }
         _last = now;
@@ -39,6 +39,9 @@ public sealed class Moments
         string? left = Move(0), right = Move(1);
         if (left != null && left == right) news.Add(new(left));
         else { if (left != null) news.Add(new(left, 0)); if (right != null) news.Add(new(right, 1)); }
+
+        // the sound now comes from another device; silence in between doesn't count as a move
+        if (was.On != null && now.On != null && was.On.Id != now.On.Id) news.Add(new("move", now.On.ThisPc ? 0 : 1, now.On.Name));
 
         // full: once, when the last bud in the case gets there
         bool Full(int k) => now.Ears[k] is { Level: 100, Charging: true };
@@ -59,7 +62,7 @@ public sealed class Moments
         if (was.Bass != null && now.Bass != null && was.Bass != now.Bass) set.Add(new("bass"));
         if (app != null && set.Count > 0) news.Add(set[0] with { App = app, Also = [.. set.Skip(1).Select(m => m.Name ?? m.Kind)] });
         else news.AddRange(set);
-        return news;
+        return s.Neck ? [.. news.Select(n => n.Kind is "low" or "full" ? n with { Side = 2 } : n)] : news; // a neckband has one battery
     }
 }
 
@@ -69,7 +72,7 @@ internal sealed class Popup : Form
     private const int Wide = 465, High = 225; // as in pop.html
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Transparent };
     private readonly System.Windows.Forms.Timer _mouse = new() { Interval = 60 };
-    private readonly Action _open, _hidden;
+    private readonly Action _open, _yes, _hidden;
     private readonly List<string> _early = [];
     private Rectangle _card;
     private bool _ready, _over;
@@ -80,9 +83,12 @@ internal sealed class Popup : Form
     /// <summary>Raised after hiding: whether the page really fell asleep. For measuring.</summary>
     public event Action<bool>? Rested;
 
-    public Popup(Action open, Action hidden)
+    /// <param name="open">The card was clicked.</param>
+    /// <param name="yes">The answer to a question on it.</param>
+    public Popup(Action open, Action yes, Action hidden)
     {
         _open = open;
+        _yes = yes;
         _hidden = hidden;
         Text = "earmark pop-up";
         FormBorderStyle = FormBorderStyle.None;
@@ -140,6 +146,7 @@ internal sealed class Popup : Form
                 Drawn?.Invoke(int.Parse(part[1]));
                 break;
             case "open": _open(); break;
+            case "yes": _yes(); break;
             case "gone" when part[1] == $"{_count}": Sleep(); break; // not if a newer moment is already on its way
         }
     }
@@ -202,6 +209,9 @@ internal sealed class Popup : Form
     /// <summary>False while something else owns the whole screen: an exclusive full-screen game, or a presentation.</summary>
     public static bool Welcome() => SHQueryUserNotificationState(out int s) != 0 || s is not (3 or 4);
 
+    /// <summary>False over a full-screen game or film, where the card can't be clicked: no time for questions.</summary>
+    public static bool Clickable() => SHQueryUserNotificationState(out int s) != 0 || s is not (2 or 3 or 4);
+
     private const int NoActivate = 0x08000000, ToolWindow = 0x80, TopMost_ = 0x8, Layered = 0x80000, Through = 0x20;
     [StructLayout(LayoutKind.Sequential)] private struct Glass { public int Flags, On; public nint Region; public int Max; }
     [DllImport("dwmapi.dll")] private static extern int DwmEnableBlurBehindWindow(nint hwnd, ref Glass g);
@@ -263,6 +273,14 @@ internal sealed class Demo : ApplicationContext
         new("eq-mine", s => { }, new("eq", Name: "Night bus", Gains: [5, 4, 2, 0, -2, -1, 1, 3, 4, 2]), true),
         new("space", s => s.Switches[0x1B] = true, new("space")),
         new("bass", s => s.Switches[0x1D] = true, new("bass")),
+        new("move-phone", s => { }, new("move", 1, "Phone")),
+        new("move-pc", s => { }, new("move", 0, "Laptop"), true),
+        new("talk", s => s.Noise = "clear", new("talk")),
+        new("talk-over", s => s.Noise = "max", new("noise", App: ""), true),
+        new("mic-off", s => { }, new("mic", Name: "off")),
+        new("mic-on", s => { }, new("mic", Name: "on"), true),
+        new("ask", s => { }, new("ask", Name: "max", App: "Spotify", Also: ["noise"])),
+        new("ask-kept", s => { }, new("kept", App: "Spotify"), true),
         new("gone", s => { }, new("gone")),
     ];
 
@@ -292,7 +310,7 @@ internal sealed class Demo : ApplicationContext
             pop!.Tell(s.Json(), [show[i].Tell], null, loud);
             if (i + 1 < show.Count && show[i + 1].Quick) After(850);
         }
-        pop = new Popup(() => { }, () => After(900)); // the pause lets the page fall asleep, as it does in real use
+        pop = new Popup(() => { }, () => { }, () => After(900)); // the pause lets the page fall asleep, as it does in real use
         pop.Drawn += _ => Console.WriteLine($"{show[i].Name,-12} first frame after {watch.ElapsedMilliseconds} ms");
         pop.Rested += asleep => Console.WriteLine(asleep ? "             asleep" : "             still awake");
         Next();

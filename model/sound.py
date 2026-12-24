@@ -1,6 +1,6 @@
 """Composes the pop-up sounds (sounds/*.opus) from scratch: struck porcelain, water, breath and a magnetic lid.
 
-Needs numpy, scipy and ffmpeg. Run it from the project folder: python model/sound.py
+Needs numpy, scipy and ffmpeg. Run it from the project folder: python model/sound.py [name...]
 Every sound opens with the drop letting go of the screen edge (0.1 s); pop.html skips that part when the card is already open.
 """
 import pathlib, subprocess, sys
@@ -187,6 +187,23 @@ def bass_on(m):                    # a wave rolls through and settles; the overt
 @sound(1.4, 2)
 def bass_off(m): let_go(m); m.add(.36, thump(88, .13, -.35), 0, .8, .05); m.add(.38, bowl(D4, .2, .012, .3), 0, .3, .4)
 
+@sound(1.3, 3)
+def move(m):                       # a breath of air carries two soft notes across
+    let_go(m, .09); m.add(.24, air(m.rng, .46, lambda u: .25 + .6 * np.sin(np.pi * u), hump(.4, .5)), 0, .30, .1)
+    m.add(.30, bowl(A4, .20, .010, .4), 0, .40, .5); m.add(.46, bowl(E5, .24, .008, .5), 0, .44, .6)
+@sound(1.3, 5)
+def talk(m):                       # the room is let in, very gently: somebody is about to say something
+    let_go(m, .06); m.add(.24, air(m.rng, .8, lambda u: np.interp(u, [0, .4, 1], [.05, .9, 1]), hump(.4, .55)), 0, .5, 0); m.add(.34, bowl(FS5, .20, .02, .3), 0, .20, .8)
+@sound(1.0, 3)
+def mic_on(m): let_go(m, .08); m.add(.27, click(m.rng, (900, 1900, 3300), .008, .25), 0, .30, .1); m.add(.28, bowl(A4, .12, .006, .4), 0, .34, .3); m.add(.38, bowl(E5, .16, .006, .4), 0, .40, .4)
+@sound(1.0, 3)
+def mic_off(m): let_go(m, .08); m.add(.27, bowl(E5, .10, .006, .4), 0, .34, .3); m.add(.37, bowl(A4, .13, .006, .3), 0, .42, .3); m.add(.37, thump(120, .04, .2), 0, .30, .05)
+@sound(1.5, 3)
+def ask(m): let_go(m, .09); m.add(.30, bowl(D5, .20, .010, .4), -.2, .36, .5); m.add(.48, bowl(B5, .28, .012, .4), .2, .32, .8)       # left open, like a question
+@sound(1.4, 3)
+def kept(m):                       # the question's note, answered
+    let_go(m, .09); m.add(.27, bowl(B5, .12, .006, .4), .2, .26, .4); m.add(.37, bowl(D5, .26, .010, .4), 0, .42, .5); m.add(.37, bowl(A5, .24, .012, .3), 0, .20, .7)
+
 
 def loud(y):
     """The loudest 200 ms as an ear hears it (A-weighting, near enough), in dB."""
@@ -207,4 +224,4 @@ def make(item):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(4) as pool: print(*pool.map(make, SOUNDS.items()), sep="\n")
+    with ThreadPoolExecutor(4) as pool: print(*pool.map(make, [i for i in SOUNDS.items() if i[0] in sys.argv[1:] or not sys.argv[1:]]), sep="\n")

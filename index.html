@@ -4,23 +4,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>earmark: OnePlus Nord Buds 4 Pro app for Windows, a HeyMelody alternative</title>
-<meta name="description" content="Control OnePlus Nord Buds 4 Pro from your PC: noise cancelling, equalizer, touch controls and battery. A free, open-source HeyMelody alternative for Windows.">
+<title>earmark: OnePlus and OPPO earbuds app for Windows, a HeyMelody alternative</title>
+<meta name="description" content="Control OnePlus and OPPO earbuds from your PC, from Nord Buds 4 Pro to Enco: noise cancelling, equalizer, touch and battery. A free HeyMelody alternative.">
 <link rel="canonical" href="https://nirajkhetre.github.io/earmark/">
 <link rel="icon" href="earmark.ico">
 <meta name="theme-color" content="#eceeef">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="earmark">
-<meta property="og:title" content="earmark: control OnePlus Nord Buds 4 Pro from Windows">
+<meta property="og:title" content="earmark: control OnePlus and OPPO earbuds from Windows">
 <meta property="og:description" content="Noise cancelling, equalizer, touch controls and battery on your PC. Free, open source and unofficial. Try it in your browser.">
 <meta property="og:url" content="https://nirajkhetre.github.io/earmark/">
 <meta property="og:image" content="https://nirajkhetre.github.io/earmark/docs/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="earmark: Nord Buds 4 Pro, at home on Windows">
+<meta property="og:image:alt" content="earmark: OnePlus and OPPO earbuds, at home on Windows">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that controls OnePlus Nord Buds 4 Pro: noise cancelling, equalizer, touch controls, game mode and battery. An unofficial HeyMelody alternative for PC.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.1.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/sound.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that controls OnePlus and OPPO earbuds, such as Nord Buds 4 Pro and Enco: noise cancelling, equalizer, touch controls, game mode and battery. An unofficial HeyMelody alternative for PC.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.2.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/sound.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
 </script>
 <link rel="preload" href="buds.bin" as="fetch" crossorigin>
 <style>
@@ -156,8 +156,8 @@ footer nav{display:flex;gap:24px}
 
 <main>
 <section class="act on" data-act="hero" id="top"><div class="words">
-  <h1>Nord&nbsp;Buds&nbsp;4&nbsp;Pro, at home on Windows.</h1>
-  <p>HeyMelody only runs on phones. earmark brings the noise cancelling, equalizer, touch controls and battery of your OnePlus Nord Buds 4 Pro to your PC.</p>
+  <h1>OnePlus and OPPO earbuds, at home on Windows.</h1>
+  <p>HeyMelody only runs on phones. earmark brings the noise cancelling, equalizer, touch controls and battery of your earbuds to your PC.</p>
   <div class="do">
     <a class="get" href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download for Windows</a>
     <fieldset class="seg" data-seg="finish"><i class="thumb"></i>
@@ -166,9 +166,17 @@ footer nav{display:flex;gap:24px}
   <p class="fine">Free, open source, unofficial. Windows 10 and 11.</p>
 </div></section>
 
+<section class="act" data-act="models"><div class="words">
+  <h2>81 models. One app.</h2>
+  <p>Nord Buds 4 Pro have a 3D model of their own. Every other pair shares this one, and earmark shows only the modes, sounds and touches your buds have.</p>
+  <div class="do"><fieldset class="seg" data-seg="model"><i class="thumb"></i>
+    <label><input type="radio" name="model" value="own">Nord Buds 4 Pro</label><label><input type="radio" name="model" value="common" checked>Every other model</label></fieldset></div>
+  <p class="fine">Tested on a real pair of Nord Buds 4 Pro so far. <a href="#earbuds">See if yours is on the list</a></p>
+</div></section>
+
 <section class="act" data-act="noise"><div class="words">
   <h2>Choose how much you hear.</h2>
-  <p>Three levels of noise cancelling, a smart one, or transparency. <span class="say" id="level" aria-live="polite">For streets, trains and planes.</span></p>
+  <p>Up to three levels of noise cancelling, a smart one, or transparency. <span class="say" id="level" aria-live="polite">For streets, trains and planes.</span></p>
   <div class="do"><fieldset class="seg" data-seg="noise"><i class="thumb"></i>
     <label><input type="radio" name="noise" value="clear">Transparency</label><label><input type="radio" name="noise" value="off">Off</label><label><input type="radio" name="noise" value="low">Low</label><label><input type="radio" name="noise" value="mid">Medium</label><label><input type="radio" name="noise" value="max" checked>Max</label></fieldset></div>
 </div></section>
@@ -213,19 +221,22 @@ footer nav{display:flex;gap:24px}
   <dl>
     <div><dt>Noise control</dt><dd>Low, Medium, Max, Smart, Off and Transparency. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> flips between noise cancelling and transparency from any app.</dd></div>
     <div><dt>Equalizer</dt><dd>Balanced, Bass and Serenade, plus up to three ten-band curves you draw yourself. They are saved on the buds, so your phone plays them too. BassWave, 3D audio and shooter sound are here as well.</dd></div>
-    <div><dt>Rules for each app</dt><dd>Max noise cancelling and game mode for a game, transparency for a call. The buds follow the app in front, and go back when you leave it.</dd></div>
-    <div><dt>Touch controls</dt><dd>Tap, double tap, triple tap, hold and slide, set for each bud.</dd></div>
-    <div><dt>Everything else</dt><dd>Game mode, low latency, auto-pause, two devices at once, Swift Pair, voice prompt volume and find my buds.</dd></div>
+    <div><dt>Rules for each app</dt><dd>Max noise cancelling and game mode for a game, transparency for a call. The buds follow the app in front, and go back when you leave it. Make the same choice in an app three times, and earmark offers to remember it.</dd></div>
+    <div><dt>Touch controls</dt><dd>Tap, double tap, triple tap, hold and slide, set for each bud. A tap or a hold can also mute the PC's microphone, take a screenshot, lock the PC, open an app or press keys.</dd></div>
+    <div><dt>Two devices</dt><dd>See whether the buds are playing the PC or the phone. A pop-up tells you when they switch.</dd></div>
+    <div><dt>Someone's talking</dt><dd>Transparency while a person near the PC speaks, then back. It is off until you turn it on, and the sound never leaves your PC.</dd></div>
+    <div><dt>Everything else</dt><dd>Game mode, low latency, auto-pause, Swift Pair, voice prompt volume and find my buds.</dd></div>
     <div><dt>Private by design</dt><dd>No account and no tracking. earmark talks to your buds over Bluetooth and to nothing else. It never sends firmware commands.</dd></div>
   </dl>
 </section>
 
 <section class="sheet" id="earbuds">
   <h2>Which earbuds work?</h2>
+  <p class="lead">OnePlus and OPPO earbuds that use the HeyMelody app. Newer ones than these are treated like the recent models.</p>
   <dl>
-    <div><dt>OnePlus Nord Buds 4 Pro</dt><dd>Works. Tested on one pair, with firmware 158.158.105.</dd></div>
-    <div><dt>Other OnePlus Buds and Nord Buds</dt><dd>Planned. They use HeyMelody too, but each model has its own settings and has to be checked on a real pair.</dd></div>
-    <div><dt>OPPO Enco</dt><dd>Planned, for the same reason. Have a pair? <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us the model</a>.</dd></div>
+    <div><dt>OnePlus Nord Buds 4 Pro</dt><dd>Works, with its own 3D model. Tested on one pair, with firmware 158.158.105.</dd></div>
+    <div><dt>Other OnePlus earbuds</dt><dd>Built in, but not yet tried on a real pair: Buds, Buds 3, 3V, 4, N, V, Z and Z2; Buds Pro, Pro 2, Pro 2R, Pro 3 and Pro 4; Buds Ace, Ace 2 and Ace 3; Buds Clip, Open Buds and Flow Buds; Nord Buds, Nord Buds CE, 2, 2r, 3, 3r, 3 Pro and 4; Bullets Wireless Z2 ANC and Z3.</dd></div>
+    <div><dt>OPPO earbuds</dt><dd>Built in, but not yet tried on a real pair: Enco X, X2, X3, X3i, X3s and X4; Enco Free, Free2, Free2i, Free3 and Free4; Enco Air, Air Lite, Air2, Air2i, Air2 Pro, Air3, Air3i, Air3s, Air3 Pro, Air4, Air4i, Air4s, Air4 Pro, Air5, Air5s and Air5 Pro; Enco Buds, Buds2, Buds2 Pro, Buds3, Buds3s, Buds3 Pro and Buds3 Pro+; Enco R, R Pro, R2, R3, R3 Pro, R4 and R5; Enco Clip, Clip2, Play, W11, W31, W31 Lite, W51, M31, M33 and O-Free. Have one of these? <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us how it goes</a>.</dd></div>
   </dl>
 </section>
 
@@ -241,8 +252,9 @@ footer nav{display:flex;gap:24px}
 <section class="sheet" id="questions">
   <h2>Questions</h2>
   <div class="asks">
-    <details><summary>Is there a HeyMelody app for Windows or PC?</summary><p>Not an official one. HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for the OnePlus Nord Buds 4 Pro.</p></details>
-    <details><summary>How do I change noise cancelling on OnePlus Nord Buds 4 Pro from a laptop?</summary><p>Open earmark and pick a level, or press Ctrl, Alt and N together to flip between noise cancelling and transparency. You can also set a rule, so it changes with the app you are using.</p></details>
+    <details><summary>Is there a HeyMelody app for Windows or PC?</summary><p>Not an official one. HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus and OPPO earbuds.</p></details>
+    <details><summary>Will it work with my earbuds?</summary><p>If they are OnePlus or OPPO earbuds that use HeyMelody, they are most likely <a href="#earbuds">on the list</a>. So far only the Nord Buds 4 Pro have been tested on a real pair. The others are built from protocol notes, so something may be missing or have another name. <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us</a> and it can be fixed.</p></details>
+    <details><summary>How do I change noise cancelling on OnePlus or OPPO earbuds from a laptop?</summary><p>Open earmark and pick a level, or press Ctrl, Alt and N together to flip between noise cancelling and transparency. You can also set a rule, so it changes with the app you are using.</p></details>
     <details><summary>Do I still need my phone?</summary><p>Not for these settings. For firmware updates, yes: earmark never sends firmware commands, and they are blocked in the code.</p></details>
     <details><summary>earmark can't find my buds. What now?</summary><p>Check that they are connected in the Windows Bluetooth settings. If you renamed them, set the EARMARK_NAME environment variable to the new name.</p></details>
     <details><summary>Does it work on Mac or Linux?</summary><p>No, only on Windows 10 and 11, on 64-bit PCs.</p></details>
@@ -261,7 +273,7 @@ footer nav{display:flex;gap:24px}
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const calmly = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const acts = $$(".act"), TAN = Math.tan(12 * Math.PI / 180), SEA = [.07, .50, .63], EMBER = [.90, .085, .018];
-let stage = null, act = "hero", noise = "max", charge = .72, gesture = 2, finish = "gray", worn = 0, cues = [];
+let stage = null, act = "hero", noise = "max", charge = .72, gesture = 2, finish = "gray", model = "common", worn = 0, cues = [], swap = 0;
 
 /* ---------- the scenes ---------- */
 const NOISE = { off: ["You hear the room as it is.", 1, 0], clear: ["The microphones let the room in.", .62, 0], low: ["Takes the edge off a quiet room.", .85, .42], mid: ["For cafés and shared offices.", .9, .68], max: ["For streets, trains and planes.", .95, 1.08] };
@@ -276,6 +288,7 @@ const GONE = { out: 1, seen: 0 }, full = (k, l = 1) => ({ level: k, juice: l, ti
 const stand = i => { const s = i ? -1 : 1; return { out: 1, seen: 1, p: [-19 * s, 6, 6], r: [2, 22 * s, -4 * s] } };
 const SCENES = {
   hero: () => ({ ...shot(28, 0, 37, 35), floor: -32, buds: [{ out: 1, seen: 1, p: [16, 15, 12], r: [8, 26, 26] }, { out: 1, seen: 1, p: [37, 13, 4], r: [6, -38, -16] }], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, led: [.12, .9, .25] }),
+  models: () => ({ ...shot(28, -1, 37, 35), floor: -34, buds: [{ out: 1, seen: 1, p: [13, 10, 18], r: [6, 34, 12] }, { out: 1, seen: 1, p: [43, 9, 15], r: [4, -30, -10] }], case: { p: [28, -4, -16], r: [12, 20, -3], lid: 0, size: .86, seen: 1 }, led: [.12, .9, .25] }),
   noise: () => { const [, waves, hush] = NOISE[noise]; return { ...shot(0, 0, 36, 24), floor: -42, lines: 1, noise: waves, hush, ink: noise === "clear" ? [.05, .42, .52] : [.16, .24, .30], buds: [stand(0), stand(1)], charge: [full(.84), full(.61), full(.72, 0)] } },
   ear: () => { const loud = worn !== 2, b = stand(1); b.p = [24, 6, 0];
     return { ...shot(-4, 0, 46, 38), floor: -60, lines: 1, noise: loud ? 1 : .95, hush: loud ? 0 : 1.08, ears: [{ up: 1, p: [-27, 1, -10], r: [0, 13, 0] }, { up: 0 }], buds: [{ out: 1, seen: 1, fit: worn ? "in" : "near" }, b], charge: [full(.84), full(.61), full(.72, 0)] } },
@@ -289,6 +302,13 @@ const pose = () => {
   stage.gesture(0, act === "touch" ? gesture : null);
   if (calmly) stage.still();
 };
+/* the shared design is on for its own scene only: one pair fades out, the other in */
+const suit = () => {
+  if (!stage) return; const own = () => act !== "models" || model === "own", c = $("#stage").style;
+  clearTimeout(swap); if (stage.own === own()) return void (c.opacity = c.transitionDuration = "");
+  c.transitionDuration = ".2s"; c.opacity = 0;
+  swap = setTimeout(() => dress(stage, own()).then(() => { pose(); c.transitionDuration = ".5s"; c.opacity = "" }), calmly ? 0 : 200);
+};
 /* the bud goes in, seals, and the quiet spreads from there */
 const wear = on => {
   cues.forEach(clearTimeout); worn = on ? 1 : 0; pose();
@@ -298,7 +318,7 @@ const wear = on => {
 const enter = name => {
   if (name === act) return; act = name;
   acts.forEach(a => a.classList.toggle("on", a.dataset.act === name));
-  cues.forEach(clearTimeout); worn = 0; pose();
+  cues.forEach(clearTimeout); worn = 0; suit(); pose();
   if (name === "ear") { $("#wear").textContent = "Take it out"; cues = [setTimeout(() => wear(true), calmly ? 0 : 950)] }
 };
 
@@ -307,6 +327,7 @@ const thumb = f => { const l = f.querySelector(":checked").parentNode, t = f.que
 const PICK = {
   noise(v) { noise = v; $("#level").textContent = NOISE[v][0] },
   gesture(v) { gesture = +v || v },
+  model(v) { model = v; suit() },
   finish(v) { finish = v; stage?.finish(v); if (calmly) stage?.still() },
 };
 $$(".seg").forEach(f => f.onchange = e => { PICK[f.dataset.seg](e.target.value); thumb(f); pose() });
@@ -354,7 +375,8 @@ fetch("buds.bin").then(r => { if (!r.ok) throw new Error(r.status); return r.arr
   stage = Stage($("#stage"), b);
   for (act of ["noise", "ear", "case", "hero"]) { pose(); stage.still() }    // every scene is drawn once behind the still picture, and the rest loads now, so nothing stutters on the way down
   $("#stage").classList.add("live"); stage.start(); look(); if (calmly) stage.front(false);
-  setTimeout(() => pops().then(open), 300);
+  setTimeout(() => { $(".poster").style.visibility = "hidden"; pops().then(open) }, 1000);
+  dress(stage, false).then(() => { if (act !== "models") stage.dress(null) });       // both pairs are on the graphics card before either is asked for
 }).catch(e => { console.warn("The 3D view couldn't start:", e.message); $("#stage").remove(); $(".keys").remove(); $(".quiet").remove(); open() });   // the still picture behind it stays
 </script>
 </body>
