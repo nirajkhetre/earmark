@@ -1,0 +1,3 @@
+* text=auto
+# the app is C#; its pages would otherwise list the repo under HTML
+*.html linguist-detectable=false
