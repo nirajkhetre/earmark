@@ -19,6 +19,7 @@ internal sealed class Tuner(string file)
     /// <summary>"player|CABLE": follow this program on this output, whatever Windows says is playing. For testing.</summary>
     private static readonly string[]? Only = Environment.GetEnvironmentVariable("EARMARK_SONG")?.Split('|');
     public static bool Testing => Only != null;
+    public static string? Where => Only?[1];
     private static bool _guarded;
 
     private readonly AutoResetEvent _look = new(false);
@@ -120,7 +121,7 @@ internal sealed class Tuner(string file)
 
     private void Follow(Media? media, bool call)
     {
-        var output = Audio.Output(Only?[1]);
+        var output = Audio.Output(Where);
         var there = output == null ? [] : Audio.Sources(output);
         Audio.Source? who = null;
         if (Only != null) who = there.Find(s => s.App == Only[0]);

@@ -11,7 +11,7 @@ public sealed record Moment(string Kind, int Side = 2, string? Name = null, int[
 /// <summary>Compares every look at the buds with the one before it and says what just happened.</summary>
 public sealed class Moments
 {
-    private sealed record Look(bool Here, Ear[] Ears, string? Noise, string? Eq, bool? Game, bool? Space, bool? Bass, Host? On);
+    private sealed record Look(bool Here, Ear[] Ears, string? Noise, string? Eq, bool? Game, bool? Space, bool? Bass, Host? On, bool Bare = false);
     private Look _last = new(false, [], null, null, null, null, null, null);
     private readonly int?[] _level = new int?[3]; // kept while a level is unknown: the case only reports with a bud in it
 
@@ -23,7 +23,7 @@ public sealed class Moments
         lock (s)
         {
             bool? On(int id) => s.Switches.TryGetValue(id, out var on) ? on : null;
-            now = new(s.Connected, [s.Ears[1], s.Ears[2], s.Ears[3]], s.Noise, s.EqName, On(s.Game), On(0x1B), On(0x1D), s.On ?? was.On);
+            now = new(s.Connected, [s.Ears[1], s.Ears[2], s.Ears[3]], s.Noise, s.EqName, On(s.Game), On(0x1B), On(0x1D), s.On ?? was.On, s.Bare);
             gains = s.Custom.Find(c => c.Id == s.Eq)?.Gains;
         }
         _last = now;
@@ -31,8 +31,8 @@ public sealed class Moments
         for (int k = 0; k < 3; k++) _level[k] = now.Ears[k].Level ?? _level[k];
         Ear l = now.Ears[0], r = now.Ears[1];
 
-        if (!was.Here) return now.Here ? [new("link", l.Out == r.Out ? 2 : l.Out ? 0 : 1)] : [];
-        if (!now.Here) return was.Ears[0].Out || was.Ears[1].Out ? [new("gone")] : []; // shutting the lid ends the link too, and "in the case" was already told
+        if (!was.Here || now.Here && now.Bare != was.Bare) return now.Here ? [new("link", l.Out == r.Out ? 2 : l.Out ? 0 : 1)] : [];
+        if (!now.Here) return !was.Bare && (was.Ears[0].Out || was.Ears[1].Out) ? [new("gone")] : []; // whoever pulls a plug knows it. Shutting the lid ends the link too, and "in the case" was already told
 
         var news = new List<Moment>();
         string? Move(int i) => was.Ears[i].Out && !now.Ears[i].Out ? "case" : now.Ears[i].Out && now.Ears[i].Worn != was.Ears[i].Worn ? (now.Ears[i].Worn ? "in" : "out") : null;

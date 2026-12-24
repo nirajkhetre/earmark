@@ -290,6 +290,18 @@ internal static class Check
         var a = new State("Airdopes 141", true);
         That(a.Hear(70) && a is { Neck: true, Over: false } && a.Hear(3, 3, Hex("46 7F 7F")) && !a.Neck && a.Ears[2].Level == null, "earbuds that only tell one number are still drawn as earbuds");
         That(!e.Hear(50) && e.Ears[1].Level == 87, "Windows' number doesn't replace better ones");
+
+        // On a cable or USB. The first four are how Windows describes the outputs of a real laptop.
+        That(Audio.Plugged("INTELAUDIO", 3, "Headphones", "Realtek(R) Audio") is { Worn: true, Name: "Headphones", Key: "Headphones (Realtek(R) Audio)" }, "headphones in the laptop's own socket");
+        That(!Audio.Plugged("INTELAUDIO", 1, "Speakers", "Realtek(R) Audio").Worn && !Audio.Plugged("HDAUDIO", 9, "SONY TV", "NVIDIA High Definition Audio").Worn && !Audio.Plugged("ROOT", 1, "CABLE Input", "VB-Audio Virtual Cable").Worn, "speakers, a screen and a virtual cable aren't headphones");
+        That(Audio.Plugged("USB", 5, "Headset Earphone", "2- HyperX Cloud II") is { Worn: true, Name: "HyperX Cloud II" } && Audio.Plugged("USB", 1, "Speakers", "PRO X Wireless Gaming Headset") is { Worn: true, Name: "PRO X Wireless Gaming Headset" }, "USB headsets go by their own name, also when they call themselves speakers");
+        That(!Audio.Plugged("USB", 1, "Speakers", "USB Audio Device").Worn && !Audio.Plugged("ROOT", 3, "Headphones", "Some Virtual Headset").Worn && !Audio.Plugged("BTHENUM", 1, "Speakers", "Headphone-like Speaker").Worn, "what may be anything is left to the person");
+        Audio.Said = new() { ["Speakers (USB Audio Device)"] = true, ["Headphones (Realtek(R) Audio)"] = false };
+        That(Audio.Plugged("USB", 1, "Speakers", "USB Audio Device").Worn && !Audio.Plugged("INTELAUDIO", 3, "Headphones", "Realtek(R) Audio").Worn, "and the person has the last word");
+        Audio.Said = [];
+        State Bare(bool here) { var s = new State("Headphones", true) { Bare = true, Connected = here }; foreach (int k in new[] { 1, 2 }) s.Ears[k] = s.Ears[k] with { Out = true }; return s; }
+        var told = new Moments();
+        That(Bare(true) is { Over: true, Neck: true, Rings: false } b && told.Next(b) is [{ Kind: "link", Side: 2 }] && told.Next(new State("")).Count == 0 && !b.Modes.Any(), "plugging in is news, pulling the plug isn't");
     }
 
     private static bool Listens(Func<float, Random, float> sound)
@@ -418,9 +430,10 @@ internal static class Check
     public static int Listen()
     {
         using var b = new Buds();
-        b.Changed += () => { lock (b) { var s = b.State; Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  {s.Name}: {(s.Connected ? "here" : "not here")}, {(s.Any ? "another maker's" : "controlled by earmark")}{(s.Streams ? ", Fast Pair" : "")}, left {s.Ears[1].Level}, right {s.Ears[2].Level}, case {s.Ears[3].Level}, noise {s.Noise ?? "unknown"}, {(s.Neck ? "one battery" : "buds")}"); } };
+        b.Changed += () => { lock (b) { var s = b.State; Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  {s.Name}: {(s.Connected ? "here" : "not here")}, {(s.Bare ? "on a cable, USB or as told" : s.Any ? "another maker's" : "controlled by earmark")}{(s.Streams ? ", Fast Pair" : "")}, left {s.Ears[1].Level}, right {s.Ears[2].Level}, case {s.Ears[3].Level}, noise {s.Noise ?? "unknown"}, {(s.Neck ? "one battery" : "buds")}{(s.Maybe is { } m ? $", Windows plays to {m}" : "")}"); } };
         b.Start();
         Thread.Sleep(20_000);
+        if (Audio.Plugged() is { } plug) Console.WriteLine($"          Windows plays to {plug.Key}{(plug.Worn ? ", which are headphones" : "")}");
         foreach (var (address, name) in Bt.Paired(true)) Console.WriteLine($"          {name}: Windows itself says {Bt.Battery(address)?.ToString() ?? "nothing"}");
         return 0;
     }

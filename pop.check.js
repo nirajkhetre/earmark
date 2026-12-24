@@ -24,6 +24,9 @@
   add('eq six', other, { kind: 'eq', side: 2, name: 'Night bus', gains: [4, 2, -1, 1, 3, 2] });
   // any other maker: headphones with one battery, earbuds without any noise control
   const any = { ...other, any: true, name: 'boAt Rockerz 550', modes: [], game: null, bass: null, switches: {} }, over = { ...any, over: true, neck: true, ears: { 1: e(100, 1), 2: e(null, 1), 3: e(null) } }, long = { ...over, name: 'Bose QuietComfort Ultra Headphones' };
+  // on a cable or USB: no battery, nothing but their name
+  const bare = { ...over, bare: true, noise: null, ears: { 1: e(null, 1), 2: e(null, 1), 3: e(null) } };
+  for (const s of [{ ...bare, name: 'Headphones' }, { ...bare, name: 'PRO X Wireless Gaming Headset' }, { ...bare, over: false, name: 'Headset Earphone' }]) add(`link ${s.name}`, s, { kind: 'link', side: 2 });
   for (const [n, s] of Object.entries({ any, over, long, realme: { ...other, name: 'realme Buds T500 Pro Harry Potter Edition' } })) {
     for (const kind of ['link', 'gone', 'low', 'full']) add(`${kind} ${n}`, s, { kind, side: 2 });
     for (const noise of ['off', 'clear', 'adaptive', 'max']) add(`noise ${noise} ${n}`, { ...s, noise }, { kind: 'noise', side: 2 });

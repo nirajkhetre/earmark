@@ -5,7 +5,7 @@
 <p align="center">
   <b>Keep the pair you love. Hear and do more with it.</b><br>
   Every song tuned as it plays, louder without clipping, a battery you can see, and pop-ups that keep you posted.<br>
-  Free, open source, and for any Bluetooth earbuds or headphones.
+  Free, open source, and for any headphones: Bluetooth, USB or on a cable.
 </p>
 
 <p align="center">
@@ -51,6 +51,7 @@ Your headphones fill with light up to the level they report.
 
 - **With Google Fast Pair:** the battery of each bud and the case. Some pairs also tell their noise mode, and can ring so you can find them.
 - **Without it:** the one level that many headphones give Windows. A few give none.
+- **On USB or a cable:** there is no level to show, so the window opens on your music instead.
 
 ### Pop-ups that tell you what is going on
 
@@ -77,7 +78,7 @@ These pairs hand their own controls to your PC too, so earmark can stand in for 
 | **Nothing:** Ear (1), (2), (stick), (a), (open), (3) and (3a), and Ear; Headphone (1), (1) Pro and (a) | Full controls built in, not yet tried on a real pair |
 | **CMF:** Buds, Buds 2, 2 Plus, 2a, Neo, Pro and Pro 2; Clip Pro, Headphone Pro and Neckband Pro | Full controls built in, not yet tried on a real pair |
 
-**Yours isn't here?** Connect it anyway. Everything under [What any pair gets](#what-any-pair-gets) is for every Bluetooth pair, whoever made it. Only its noise modes and touches stay in the maker's own app, because each maker has its own protocol for that. earmark sends such a pair two things only: a question about its noise mode, and the ring when you press it.
+**Yours isn't here?** Connect it anyway. Everything under [What any pair gets](#what-any-pair-gets) is for every pair, whoever made it. Only its noise modes and touches stay in the maker's own app, because each maker has its own protocol for that. Over Bluetooth, earmark sends such a pair two things only: a question about its noise mode, and the ring when you press it.
 
 Newer models from the makers above are treated like their recent ones. earmark knows which modes, sounds and touches each model has and asks the pair what it supports, so you only see what yours can do. Some of the oldest ones only tell their battery. Nobody has confirmed the models other than the Nord Buds 4 Pro on real hardware yet, so if you have one, [tell us how it goes](https://github.com/nirajkhetre/earmark/issues/new).
 
@@ -97,7 +98,7 @@ Newer models from the makers above are treated like their recent ones. earmark k
 
 ## Install
 
-1. Pair your headphones with Windows as usual, under Bluetooth settings.
+1. Pair your headphones with Windows as usual, under Bluetooth settings. On USB or a cable, just plug them in.
 2. [Download earmark.exe](https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe) and open it. There is nothing to install; the first start takes a few seconds.
 
 You need 64-bit Windows 10 or 11. The file isn't signed with a paid certificate, so Windows may warn you the first time: choose **More info**, then **Run anyway**.
@@ -120,13 +121,16 @@ No headphones at hand? `earmark.exe --demo` plays every pop-up with made-up ones
 ## FAQ
 
 **Will it work with my headphones?**
-It is made for every pair that Windows shows as Bluetooth headphones. They all get [Music, pop-ups and the battery it reports](#what-any-pair-gets), and [149 models](#works-super-well-with) also get their noise modes, sounds and touches. So far it has been used on one real pair, the Nord Buds 4 Pro. If something is missing or odd on yours, [tell us](https://github.com/nirajkhetre/earmark/issues/new) and it can be fixed.
+It is made for every pair: Bluetooth, USB, or in the headphone socket. They all get [Music and pop-ups](#what-any-pair-gets), Bluetooth pairs also show the battery they report, and [149 models](#works-super-well-with) get their noise modes, sounds and touches too. So far it has been used on one real pair, the Nord Buds 4 Pro. If something is missing or odd on yours, [tell us](https://github.com/nirajkhetre/earmark/issues/new) and it can be fixed.
+
+**Does it work with wired headphones or a USB headset?**
+Yes, with Music and a pop-up when you plug them in. earmark follows the output that Windows plays to, and goes by what Windows calls it. If Windows takes yours for speakers, open earmark and press **Those are my headphones**. That also helps with a USB sound card or a monitor with a headphone socket. earmark remembers it. If it took speakers for headphones, choose Speakers under **Shown as**.
 
 **How do I make my headphones sound better on a PC?**
 Turn on Music. It evens out each song for you, and *Louder* gives back the volume your player took away. In Spotify, also set the streaming quality to the highest, because Automatic may pick less.
 
 **How do I see the battery of my headphones in Windows?**
-Connect them and open earmark. It shows the level of each bud and the case if the headphones support Google Fast Pair, or else the one level that Windows knows.
+Connect them by Bluetooth and open earmark. It shows the level of each bud and the case if the headphones support Google Fast Pair, or else the one level that Windows knows. Wireless headsets with a USB stick of their own keep their level to their own app.
 
 **Is there a HeyMelody app for Windows or PC?**
 Not an official one: HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus, OPPO and realme earbuds.
@@ -141,7 +145,7 @@ Open earmark and pick a level, press `Ctrl` + `Alt` + `N`, or set a rule so it c
 Not for the settings above. For firmware updates, yes: earmark never sends firmware commands, and they are blocked in the code.
 
 **earmark can't find my headphones.**
-Check that they are connected in Windows. If you renamed a pair from the list above, its own controls are missing: set the `EARMARK_NAME` environment variable to the new name to get the controls back. That does not work for Nothing and CMF yet: give those their own name back.
+Check that they are connected and that Windows plays to them. If earmark names another output, press **Those are my headphones**. If you renamed a pair from the list above, its own controls are missing: set the `EARMARK_NAME` environment variable to the new name to get the controls back. That does not work for Nothing and CMF yet: give those their own name back.
 
 **Can I use LHDC or Hi-Res on Windows?**
 Not with Windows itself: it has no LHDC. Depending on your pair, the sound goes over AAC, aptX or SBC. [BlueCaster](https://github.com/SeiyaFunaokaJP/BlueCaster), an app by someone else, sends LHDC through a second, separate USB Bluetooth stick. Nobody has tried it together with earmark yet.
@@ -161,7 +165,8 @@ No. earmark is independent, and not affiliated with OnePlus, OPPO, realme, Nothi
 - Nothing and CMF were tested against a simulated pair only. The button and dial on some CMF cases, the hearing test, Hi-Res codecs and the Ear (note) stay in their own apps. earmark can't tell which of two connected devices has the sound, because these buds don't say.
 - The part for other makers' headphones was tested by treating the Nord Buds 4 Pro as an unknown pair. No other make has been tried yet, and neither has the ring.
 - Headphones that tell only one level may have it in steps of 10%, and some don't tell any.
-- With two pairs connected at once, earmark shows the ones it can control first.
+- With two Bluetooth pairs connected at once, earmark shows the ones it can control first. While a Bluetooth pair is connected, the window shows that one, and Music still follows the output Windows plays to.
+- USB and wired headphones were tested with a virtual sound cable and with what Windows says about this kind of output. No real pair has been tried yet.
 - The case light in the model turns red at 20% or less. That is an estimate, because OnePlus doesn't publish the figure.
 
 ## For developers
@@ -180,7 +185,7 @@ To work on the look with made-up data, run `python -m http.server` here and open
 
 `dotnet publish -c Release --self-contained` makes the single file on the releases page.
 
-- **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes. The few things buds don't announce, it asks for every few seconds. Other makers' headphones are heard through [Fast Pair's message stream](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream) (service `DF21FE2C-2515-4FDB-8886-F12C4D67927C`), or else through the battery level Windows keeps for hands-free headsets. The window only shows what the buds report, so every change is read back.
+- **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes. The few things buds don't announce, it asks for every few seconds. Other makers' headphones are heard through [Fast Pair's message stream](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream) (service `DF21FE2C-2515-4FDB-8886-F12C4D67927C`), or else through the battery level Windows keeps for hands-free headsets. Headphones on USB or a cable are known only by what Windows says about the output it plays to. The window only shows what the buds report, so every change is read back.
 - **Nothing and CMF (`Nothing.cs`).** Their own protocol on their own service (`AEAC4A03-DFF5-498F-843A-34487CF133EB`), turned into the same state, so the window and the pop-ups don't know the difference. Only commands on a short list can be sent. `--check` runs it against a simulated pair on a local socket.
 - **Music (`Song.cs`, `Tuner.cs`).** Takes one app's sound from Windows with process loopback, measures its bands and its loudness (ITU-R BS.1770), and plays it through ten filters and a look-ahead limiter. The app's own sound is turned down by 100 dB meanwhile. If earmark ever crashes, a second small process gives it back. The balance it aims for follows [Pestana et al., 2013](https://joshreiss.github.io/documents/2013/Pestana%20Ma%20Reiss%20-%20AES135.pdf), measured on decades of hit songs.
 - **Models (`Models.cs`).** One line for each model: its noise modes, sounds, switches and touches.

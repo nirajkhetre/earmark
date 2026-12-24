@@ -107,10 +107,14 @@ public sealed partial class State(string called = "OnePlus Nord Buds 4 Pro", boo
     /// <summary>The app has a 3D model of exactly these.</summary>
     public bool Own => _model.Id == Model.Own;
     public bool Any { get; } = any;
+    /// <summary>On a cable or a USB stick. They tell nothing at all, and are here for as long as Windows plays to them.</summary>
+    public bool Bare { get; init; }
+    /// <summary>The output Windows plays to while no headphones are here. It may be a pair that Windows takes for speakers.</summary>
+    public string? Maybe { get; set; }
     /// <summary>One battery for the whole of it.</summary>
     public bool Neck => _model.Neck || _one;
     /// <summary>Drawn as a pair of headphones instead of two buds.</summary>
-    public bool Over => _model.Over || _one && Looks.GetValueOrDefault(called, _worn);
+    public bool Over => called == "" || _model.Over || _one && Looks.GetValueOrDefault(called, _worn);
     public bool Wears => _model.Wears;
     public int Game => _model.Game;
     public IEnumerable<string> Modes => (Nt ? Noise != null : Can(0x0404)) ? _model.Modes.Select(m => m.Name) : [];
@@ -338,7 +342,8 @@ public sealed partial class Buds : IDisposable
     public const int Hush = 0;
 
     /// <summary>Before the first connection it goes by the pair Windows knows, so the right buds are on screen from the start.</summary>
-    public State State { get; private set; } = Bt.Paired(false) is [var (_, name), ..] ? new(name, !Bt.Ours(name)) : new("");
+    public State State { get; private set; } = Usual();
+    private static State Usual() => Bt.Paired(false) is [var (_, name), ..] ? new(name, !Bt.Ours(name)) : new("");
     public event Action? Changed;
     /// <summary>A bud was touched: which one (1 left, 2 right) and how (1 to 3 taps, 4 a hold).</summary>
     public event Action<int, int>? Tapped;
@@ -360,7 +365,8 @@ public sealed partial class Buds : IDisposable
         int missed = 0; // buds without a control service, or busy with another app: ask less and less often, it costs their battery
         while (!_stop.IsCancellationRequested)
         {
-            var here = Bt.Paired(true);
+            var here = Tuner.Testing ? [] : Bt.Paired(true);
+            if (here.Count == 0) Plugged();
             missed = here.Count == 0 ? 0 : missed + 1;
             // Only dial buds that are already connected: dialling absent ones would page them away from the phone.
             foreach (var (address, name) in here)
@@ -375,6 +381,24 @@ public sealed partial class Buds : IDisposable
             }
             _stop.Token.WaitHandle.WaitOne(missed > 10 ? 15_000 : 1000); // asks Windows, not the radio
         }
+    }
+
+    /// <summary>Headphones on a cable or a USB stick. A Bluetooth pair goes first while it is connected, because that one has something to tell.</summary>
+    private void Plugged()
+    {
+        var now = Audio.Plugged();
+        if (now is { Worn: true })
+        {
+            State = new State(now.Name, true) { Bare = true, Connected = true };
+            foreach (int k in new[] { 1, 2 }) State.Ears[k] = State.Ears[k] with { Out = true };
+            Linked = true;
+            Changed?.Invoke();
+            while (!_stop.Token.WaitHandle.WaitOne(1000) && (Tuner.Testing || Bt.Paired(true).Count == 0) && Audio.Plugged() == now) { }
+            Linked = false;
+            State = Usual();
+            Changed?.Invoke();
+        }
+        else if (State.Maybe != now?.Key) { State.Maybe = now?.Key; Changed?.Invoke(); }
     }
 
     internal void Serve(nuint s, string name)

@@ -10,7 +10,7 @@ namespace Earmark;
 public sealed record Rule(string App, string? Noise, string? Eq, bool? Game);
 /// <param name="Popups">loud, silent or off.</param>
 /// <param name="Talk">Switch to transparency while someone near the PC is speaking.</param>
-public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null, Taste? Song = null);
+public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null, Taste? Song = null, Dictionary<string, bool>? Plugs = null);
 
 /// <summary>Something chosen by hand in one app, and in how many visits in a row. What: noise, eq or game.</summary>
 public sealed record Habit(string App, string What, string Value, int Times, bool Asked = false)
@@ -101,6 +101,7 @@ public sealed class App : ApplicationContext
         _shot = shot;
         _ = _ui.Handle;
         State.Looks = _settings.Looks ?? [];
+        Audio.Said = _settings.Plugs ?? [];
         _tray = new NotifyIcon { Icon = Mark(SystemInformation.SmallIconSize), Text = "earmark: nothing connected yet", Visible = shot == null, ContextMenuStrip = Menu() };
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Show(); };
         _buds.Changed += () => { var json = _buds.State.Json(); _ui.BeginInvoke(() => Refresh(json)); };
@@ -148,14 +149,16 @@ public sealed class App : ApplicationContext
     private void Pop(string json, List<Moment> news)
     {
         if (_shot != null || _settings.Popups == "off") return;
-        if (_buds.Linked) _popup ??= NewPopup(); // loads while the buds are still answering, so the first pop-up is instant
         if (!Popup.Welcome()) news.Clear();
         if (Form.ActiveForm is Window) news.RemoveAll(n => n.Kind != "mic"); // the window shows everything else itself
+        if (Talks || _buds.Linked && news.Count > 0) _popup ??= NewPopup(); // loads while the buds are still answering, so the first pop-up is instant
         _popup?.Tell(json, news, _settings.Finish, Loud);
         if (!_buds.Linked && _popup is { Visible: false }) Drop();
     }
 
-    private Popup NewPopup() => new(Show, Keep, () => { if (!_buds.Linked) Drop(); });
+    private Popup NewPopup() => new(Show, Keep, () => { if (!Talks) Drop(); });
+    /// <summary>They have more to tell than that they are here.</summary>
+    private bool Talks => _buds.Linked && !_buds.State.Bare;
 
     /// <summary>Silent while the sound comes from another device: a chime from here would pull the buds away from it.</summary>
     private bool Loud => _settings.Popups == "loud" && _buds.State.On is not { ThisPc: false };
@@ -315,6 +318,11 @@ public sealed class App : ApplicationContext
                 State.Looks = new(State.Looks) { [_buds.State.Name] = B("over") };
                 Save(_settings with { Looks = State.Looks });
                 Refresh(_buds.State.Json());
+                break;
+            case "plug": // whether what Windows plays to right now is a pair of headphones
+                if (Audio.Plugged() is not { } plug) break;
+                Audio.Said = new(Audio.Said) { [plug.Key] = B("on") };
+                Save(_settings with { Plugs = Audio.Said });
                 break;
             case "finish": Save(_settings with { Finish = m.GetProperty("name").GetString() }); break;
             case "popups":

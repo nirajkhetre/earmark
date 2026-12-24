@@ -79,16 +79,18 @@ internal static class Audio
     private static IMMDeviceEnumerator Finder() => (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(new("BCDE0395-E52F-467C-8E3D-C4579291692E"))!)!;
     private static T Part<T>(IMMDevice d) { var id = typeof(T).GUID; d.Activate(ref id, 23, 0, out var o); return (T)o; }
     private static string Id(IMMDevice d) { d.GetId(out var id); return id; }
-    private static string Text(IMMDevice d, string set, int id)
+    private static IPropertyStore Facts(IMMDevice d) { d.OpenPropertyStore(0, out var store); return store; }
+    private static T Read<T>(IPropertyStore store, string set, int id, Func<Variant, T> how)
     {
-        d.OpenPropertyStore(0, out var store);
         var key = new Key { Set = new(set), Id = id };
         store.GetValue(ref key, out var v);
-        try { return v.Type == 31 ? Marshal.PtrToStringUni(v.Text) ?? "" : ""; }
+        try { return how(v); }
         finally { PropVariantClear(ref v); }
     }
-    public static string Name(IMMDevice d) => Text(d, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);
-    private static string Bus(IMMDevice d) => Text(d, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 24);
+    private static string Text(IPropertyStore store, string set, int id) => Read(store, set, id, v => v.Type == 31 ? Marshal.PtrToStringUni(v.Text) ?? "" : "");
+    public static string Name(IMMDevice d) => Text(Facts(d), "A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);
+    private static string Bus(IMMDevice d) => Bus(Facts(d));
+    private static string Bus(IPropertyStore store) => Text(store, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 24);
 
     /// <summary>Switches every microphone off, or the ones we switched off on again. True: they are on now. Null: there is none.</summary>
     public static bool? ToggleMic()
@@ -217,6 +219,31 @@ internal static class Audio
         return usual;
     }
     public static string Which(IMMDevice d) => Id(d);
+
+    /// <summary>What Windows plays to right now. Worn: these are headphones, as far as Windows or the person can say.</summary>
+    /// <param name="Key">The output as Windows' own settings name it.</param>
+    public sealed record Plug(string Key, string Name, bool Worn);
+    /// <summary>Outputs someone told us about: true headphones, false something else.</summary>
+    public static Dictionary<string, bool> Said { get; set; } = [];
+
+    public static Plug? Plugged()
+    {
+        try { return Output(Tuner.Where) is { } d && Facts(d) is var all ? Plugged(Bus(all), Read(all, "1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E", 0, v => v.Type == 19 ? v.Size : 10), Text(all, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 2), Text(all, "026E516E-B814-414B-83CD-856D6FEF4822", 2)) : null; }
+        catch (COMException) { return null; } // it left this very moment
+    }
+
+    /// <param name="bus">What it hangs on: USB, HDAUDIO, INTELAUDIO, BTHENUM; ROOT and SWD are made of software.</param>
+    /// <param name="form">Windows' own idea of it: 1 speakers, 3 headphones, 5 a headset, 9 a screen.</param>
+    /// <param name="what">"Headphones", in the language of this Windows, or the name someone gave it.</param>
+    /// <param name="card">The device behind it. On USB that is the headphones themselves.</param>
+    public static Plug Plugged(string bus, int form, string what, string card)
+    {
+        bool own = bus == "USB" || bus.StartsWith("BTH"), real = bus is not ("ROOT" or "SWD") && !bus.StartsWith("BTH"); // a Bluetooth pair that says it is one never gets here
+        bool worn = real && (form is 3 or 5 || own && new[] { "headset", "headphone", "earphone", "earbud" }.Any(x => $"{what} {card}".Contains(x, StringComparison.OrdinalIgnoreCase))); // many USB headsets call themselves speakers
+        var name = own ? card.TrimStart("0123456789".ToCharArray()) is ['-', ' ', .. var rest] ? rest : card : real && form is 3 or 5 ? what : "Headphones"; // "2- " is Windows counting the sockets it has been in
+        var key = $"{what} ({card})";
+        return new(key, name, Said.GetValueOrDefault(key, worn));
+    }
 
     /// <summary>The volume of an output, in dB below full.</summary>
     public static float Volume(IMMDevice d) { Part<IAudioEndpointVolume>(d).GetMasterVolumeLevel(out float db); return db; }
