@@ -205,7 +205,7 @@ footer nav{display:flex;gap:24px}
   <h2>The real window, running right here.</h2>
   <p class="lead wide">This is the app itself with a made-up pair of buds. Open Sound and draw a curve, change a double tap, or add a rule for a game. Nothing gets installed.</p>
   <p class="lead slim">On a computer you can use the app right on this page, with a made-up pair of buds.</p>
-  <div id="window"><iframe src="ui.html" title="earmark, running with made-up buds" loading="lazy"></iframe><img src="docs/sound.webp" alt="The ten-band equalizer in earmark, drawn as a curve that leaves the bud" loading="lazy" width="1400" height="900"></div>
+  <div id="window"><iframe title="earmark, running with made-up buds"></iframe><img src="docs/sound.webp" alt="The ten-band equalizer in earmark, drawn as a curve that leaves the bud" loading="lazy" width="1400" height="900"></div>
 </section>
 
 <section class="sheet">
@@ -300,7 +300,6 @@ const enter = name => {
   acts.forEach(a => a.classList.toggle("on", a.dataset.act === name));
   cues.forEach(clearTimeout); worn = 0; pose();
   if (name === "ear") { $("#wear").textContent = "Take it out"; cues = [setTimeout(() => wear(true), calmly ? 0 : 950)] }
-  if (name === "pops") pops();
 };
 
 /* ---------- controls ---------- */
@@ -316,12 +315,13 @@ $("#charge").oninput = e => { const v = +e.target.value; charge = v / 100; e.tar
 
 /* ---------- the pop-ups: the app's own page, over this one ---------- */
 let drop = null;
+const ready = f => new Promise(ok => { const t = setInterval(() => { try { if (f.contentWindow.eval("stage").S) { clearInterval(t); ok(f.contentWindow) } } catch { } }, 60) });   // its 3D set is up
 const buds = { ears: {}, noise: "max", smartLevel: "mid", bass: 2, switches: { 4: true, 27: true, 29: true, 40: false } }, bud = (level, out = true, worn = out) => ({ level, out, worn, charging: !out });
-const pops = () => drop ??= new Promise(ok => {
+const pops = () => {
+  if (drop) return drop;
   const f = Object.assign(document.createElement("iframe"), { id: "drop", src: "pop.html", title: "earmark pop-up", tabIndex: -1, allow: "autoplay" }); f.setAttribute("aria-hidden", true);
-  f.onload = () => { const wait = setInterval(() => { if (!f.contentWindow.eval("stage")) return; clearInterval(wait); ok(f.contentWindow.eval("got")) }, 60) };
-  document.body.append(f); fit();
-});
+  document.body.append(f); fit(); return drop = ready(f).then(w => w.eval("got"));
+};
 let told = 0;
 $(".keys").onclick = async e => {
   const kind = e.target.dataset.pop; if (!kind) return;
@@ -335,22 +335,27 @@ $(".keys").onclick = async e => {
 };
 
 /* ---------- the page ---------- */
-const view = $("#window iframe");
+const view = $("#window iframe"); let seen = false;
+const tellView = () => view.contentWindow?.dispatchEvent(new Event(seen ? "focus" : "blur"));
+const open = () => { if (view.offsetWidth && !view.src) { view.src = "ui.html"; ready(view).then(tellView) } };   // not on phones, where a picture stands in
 const fit = () => {
   view.style.transform = `scale(${$("#window").clientWidth / 1120})`;
   if ($("#drop")) $("#drop").style.transform = `scale(${Math.min(1.15, innerWidth / 465)})`;
 };
 const look = () => { const mid = innerHeight * .55; enter((acts.findLast(a => a.getBoundingClientRect().top <= mid) ?? acts[0]).dataset.act) };
 addEventListener("scroll", look, { passive: true });
-addEventListener("resize", () => { fit(); $$(".seg").forEach(thumb); pose() });
+addEventListener("resize", () => { fit(); if (stage) open(); $$(".seg").forEach(thumb); pose() });
 fit(); $$(".seg").forEach(thumb); document.fonts?.ready.then(() => $$(".seg").forEach(thumb));
 /* each 3D picture only moves while it can be seen */
-new IntersectionObserver(([e]) => view.contentWindow?.dispatchEvent(new Event(e.isIntersecting ? "focus" : "blur"))).observe($("#window"));
+new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; tellView() }).observe($("#window"));
 const near = new IntersectionObserver(es => { es.forEach(e => e.target.seen = e.isIntersecting); stage?.front(!calmly && acts.some(a => a.seen)) }); acts.forEach(a => near.observe(a));
 
 fetch("buds.bin").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(b => {
-  stage = Stage($("#stage"), b); pose(); stage.still(); $("#stage").classList.add("live"); stage.start(); look(); if (calmly) stage.front(false);
-}).catch(e => { console.warn("The 3D view couldn't start:", e.message); $("#stage").remove() });   // the still picture behind it stays
+  stage = Stage($("#stage"), b);
+  for (act of ["noise", "ear", "case", "hero"]) { pose(); stage.still() }    // every scene is drawn once behind the still picture, and the rest loads now, so nothing stutters on the way down
+  $("#stage").classList.add("live"); stage.start(); look(); if (calmly) stage.front(false);
+  setTimeout(() => pops().then(open), 300);
+}).catch(e => { console.warn("The 3D view couldn't start:", e.message); $("#stage").remove(); $(".keys").remove(); $(".quiet").remove(); open() });   // the still picture behind it stays
 </script>
 </body>
 </html>
