@@ -68,6 +68,7 @@ internal static class Check
         That(s.Custom is [{ Id: 4, Name: "Night bus" } c] && c.Gains.SequenceEqual([6, 4, 2, 0, -1, 0, 1, 3, -6, 6]), "a curve survives the round trip and is held to 6 dB");
         That(Buds.Curve(1, p with { Name = new string('é', 30) })[4] == 20, "long names are cut between characters");
         Models();
+        Others();
         Told();
         That(Pc.Keys("17,16,77") is [17, 16, 77] && Pc.Keys("") == null && Pc.Keys("17,999") == null && Pc.Keys("1,2,3,4,5") == null, "key codes from the window are checked");
         var h = Habit.Next(null, "Zoom", "noise", "low");
@@ -81,9 +82,9 @@ internal static class Check
     /// <summary>Every model in the table, and what the buds' own list of commands leaves of it.</summary>
     private static void Models()
     {
-        That(Model.All.Length == 89 && Model.All.Select(m => m.Id).Distinct().Count() == 89, "89 models, each once");
+        That(Model.All.Length == 137 && Model.All.Select(m => m.Id).Distinct().Count() == 137 && Model.All.Select(m => m.Name).Distinct().Count() == 128, "128 models under 137 numbers, each once");
         That(Model.All.All(m => m.Sounds(999).Select(s => s.Id).Distinct().Count() == m.Sounds(999).Length && m.Sounds(999).All(s => s.Name.Length is > 2 and < 20) && m.Touch.Length <= 6), "every model has readable sounds and touches");
-        That(Model.All.All(m => m.Modes.All(x => m.Mode(1 << x.Bit) == x.Name) && (m.Modes.Length == 0 || m.Modes.Any(x => x.Name == "clear") && m.Modes.Any(x => x.Name == "max") && m.Modes.Any(x => x.Name == "off"))), "every noise mode is read back as it was set");
+        That(Model.All.All(m => m.Modes.All(x => m.Mode(1 << x.Bit) == x.Name) && m.Name.Length < 45 && (m.Modes.Length == 0 || m.Modes.Any(x => x.Name == "clear") && m.Modes.Any(x => x.Name == "max") && m.Modes.Any(x => x.Name == "off"))), "every noise mode is read back as it was set");
         That(Model.All.All(m => m.Stops.All(x => m.Mode(x.Bit) != null)), "a long hold only stops at modes the buds have");
         That(Model.Find("060C12", "OPPO Enco Buds2").Id == "064810" && Model.Find("100201", "Desk buds").Id == "060814" && Model.Find(Model.Own, "Renamed").Name == "OnePlus Nord Buds 4 Pro", "found by name first, then by id, whatever the colour");
 
@@ -111,9 +112,47 @@ internal static class Check
         c.Apply(0x8103, Hex("00 01 02 03"));
         c.Apply(0x8100, Hex("00 FF 05 00 00 00 00 00 00"));
         That(c.Name == "OnePlus Buds 9 Pro" && c.Modes.Contains("max") && c.Sounds.Length == 0, "buds newer than this app get the basics");
+        var d = new State("realme Buds Air7"); // realme: one number per noise mode, the same way in and out
+        d.Apply(0x8103, Hex("00 12 48 06"));
+        d.Apply(0x8100, Hex("00 FF 05 00 00 00 00 00 00"));
+        d.Apply(0x810C, Hex("00 01 01 10"));
+        That(d.Noise == "mid" && d.Bit("max") == 3 && d.Bit("smart") == 5 && d.Stops.Sum(x => x.Bit) == 0x0B && d.Sounds.Length == 4 && !d.Any, "realme Buds Air7: their noise modes and sounds");
+        d.Apply(0x8109, Hex("00 03 01 02 02 01 03 04"));
+        That(d.Ears[1] is { Worn: true, Out: true } && d.Ears[2] is { Worn: false, Out: true } && !d.Ears[3].Out, "in the ear without the bit for out, as the Air Pro says it");
+        That(new State("realme Buds T110").Loose && !d.Loose && new State("realme Buds Air 9") is { Neck: false, Game: 0x06 } n && n.Bit("max") == 3 && n.Bit("low") == null, "buds that number their own answers, and a realme newer than this app");
+        That(Model.Ours("realme Buds Q2s") && Model.Find("060C12", "realme Buds Q2s").Id == "060C12" && !Model.Ours("realme Cobble Speaker") && !Model.Ours("WH-1000XM5"), "whose buds they are");
+
         var longer = new Reader().Feed([0xAA, 0x0B, 0, 0, 0x00, 0x81, 1, 2, 0, 0, 0xFF, 0x05, 0x01]);
         That(longer is [{ Cmd: 0x8100, Data.Length: 4 }], "a list of commands longer than announced");
         That(Buds.Curve(1, new(0, "x", [1, 2, 3, 4, 5, 6]))[7..13].SequenceEqual(Hex("3E 00 01 FA 00 02")), "a six-band curve starts at 62 Hz");
+    }
+
+    /// <summary>Headphones of any other maker, by the Fast Pair messages Google describes.</summary>
+    private static void Others()
+    {
+        var inbox = Hex("03 01 00 03 AA BB CC 03 03 00 03 57 41 7F 08 13 00").ToList();
+        var got = FastPair.Take(inbox);
+        That(got is [{ Group: 3, Code: 1, Data.Length: 3 }, { Code: 3, Data: [0x57, 0x41, 0x7F] }] && inbox.Count == 3, "Fast Pair messages, and half of one left for later");
+        That(new[] { "buds.bin", "common.bin", "phones.bin" }.All(f => File.Exists(Path.Combine(AppContext.BaseDirectory, f))), "all three 3D designs are here");
+        That(FastPair.Frame(4, 1, 3, 60).SequenceEqual(Hex("04 01 00 02 03 3C")), "a ring as Google writes it");
+
+        var e = new State("Pixel Buds Pro", true);
+        That(e is { Any: true, Over: false, Rings: false, Own: false } && !e.Modes.Any() && e.Switchable().Length == 0 && e.Touches.Length == 0, "other makers' buds get no controls");
+        That(e.Hear(3, 3, Hex("57 C1 7F")) && e.Ears[1] is { Level: 87, Charging: false, Out: true } && e.Ears[2] is { Level: 65, Charging: true, Out: false } && e.Ears[3].Level == null, "left out, right charging, case unknown");
+        That(e.Hear(8, 0x13, Hex("01 E8 E8 08")) && e.Noise == "max" && e.Hear(8, 0x13, Hex("01 E8 E8 80")) && e.Noise == "clear" && !e.Hear(8, 0x13, Hex("01")), "their noise mode, and a short message");
+
+        var h = new State("WH-1000XM5", true);
+        That(h.Neck && h.Over && h.Hear(3, 3, Hex("50")) && h.Ears[1].Level == 80 && h.Ears[2].Level == null, "headphones with one battery");
+        That(h.Hear(3, 3, Hex("4F 7F 7F")) && h.Neck && h.Ears[1].Level == 79, "or one battery and two unknown ones");
+        That(h.Hear(3, 3, Hex("4F 50 7F")) && !h.Neck && !h.Over && h.Ears[2].Level == 80, "a second number: they were buds after all");
+        var w = new State("Rockerz 550", true);
+        That(w.Hear(60) && !w.Hear(60) && w.Ears[1] is { Level: 60, Out: true } && w.Ears[2].Out && w is { Neck: true, Over: true }, "the number Windows has, told once");
+        State.Looks = new() { ["Rockerz 550"] = false };
+        That(!w.Over && w.Neck, "how they look can be chosen");
+        State.Looks = [];
+        var a = new State("Airdopes 141", true);
+        That(a.Hear(70) && a is { Neck: true, Over: false } && a.Hear(3, 3, Hex("46 7F 7F")) && !a.Neck && a.Ears[2].Level == null, "earbuds that only tell one number are still drawn as earbuds");
+        That(!e.Hear(50) && e.Ears[1].Level == 87, "Windows' number doesn't replace better ones");
     }
 
     private static bool Listens(Func<float, Random, float> sound)
@@ -236,6 +275,17 @@ internal static class Check
         }
         That(All().All(x => start[x.Key] == x.Value), "every setting is back where it started");
         return Done();
+    }
+
+    /// <summary>--listen prints what the connected headphones tell, for reports about models nobody here has. It changes nothing on them.</summary>
+    public static int Listen()
+    {
+        using var b = new Buds();
+        b.Changed += () => { lock (b) { var s = b.State; Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  {s.Name}: {(s.Connected ? "here" : "not here")}, {(s.Any ? "another maker's" : "controlled by earmark")}{(s.Streams ? ", Fast Pair" : "")}, left {s.Ears[1].Level}, right {s.Ears[2].Level}, case {s.Ears[3].Level}, noise {s.Noise ?? "unknown"}, {(s.Neck ? "one battery" : "buds")}"); } };
+        b.Start();
+        Thread.Sleep(20_000);
+        foreach (var (address, name) in Bt.Paired(true)) Console.WriteLine($"          {name}: Windows itself says {Bt.Battery(address)?.ToString() ?? "nothing"}");
+        return 0;
     }
 
     /// <summary>--hear prints when it thinks someone is speaking: from the microphone, or from files of raw 16 kHz mono sound.</summary>

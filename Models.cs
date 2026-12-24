@@ -6,8 +6,8 @@ public sealed record Tuning(int Id, string Name);
 /// <summary>A noise mode that a long hold can stop at, and its bit.</summary>
 public sealed record Stop(int Bit, string Name);
 
-/// <summary>What the buds can't say about themselves: how their family numbers things, and what HeyMelody calls their sounds.</summary>
-/// <param name="Noise">The first letter is the layout of the noise modes. x: ten bands instead of six, 2: room for two own curves, t: its own codes for skipping, n: a neckband.</param>
+/// <summary>What the buds can't say about themselves: how their family numbers things, and what HeyMelody or realme Link calls their sounds.</summary>
+/// <param name="Noise">The first letter is the layout of the noise modes. x: ten bands instead of six, 2: room for two own curves, t: its own codes for skipping, n: a neckband, s: answers under a number of its own, q: says it can ring but stays quiet.</param>
 /// <param name="Touch">Per kind of touch, a bit for each thing it can be set to.</param>
 public sealed record Model(string Id, string Name, string Noise, string Eq, byte[] Switches, int[] Touch)
 {
@@ -106,21 +106,73 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         06BC10 | OPPO Enco X3s | D | 0 Ultimate,1 Pure Vocals,2 Thundering Bass,3 Dynaudio,8 Dynaudio Vocal@136 | 04 11 06 1B | 204 2265 2261 80 E00
         06EC10 | OPPO Enco X4 | Dx | 0 Dynaudio Original,1 Crisp Highs,2 Pure Vocals,3 Thundering Bass,7 Dynaudio Hi-Res | 04 11 06 1B 1D 27 28 37 | 204 2265 2261 2281 E00
         060412 | OPPO O-Free | - |  | 06 |
+        C70A70 | DIZO GoPods | - |  |  |
+        C70A6F | DIZO GoPods D | - |  |  |
+        C70A6E | DIZO Wireless | -n |  |  |
+        3D59CF | realme Buds Air | - |  |  |
+        BA5D56 | realme Buds Air 2 | - |  |  |
+        1B5374 | realme Buds Air 2 Neo | - |  |  |
+        060812 | realme Buds Air 3 | - |  |  |
+        061812 | realme Buds Air 3 Neo | - |  |  |
+        061012 | realme Buds Air 3S | - | = | 06 | 0 27D 27D 27D
+        062012 | realme Buds Air 5 | R | = | 04 06 | 0 245 3279 2281
+        061C12 | realme Buds Air 5 Pro | R | = | 04 11 06 1B | 0 245 2279 2281
+        F85450 | realme Buds Air Neo | - |  |  |
+        200006 | realme Buds Air Pro | Q |  | 04 |
+        063412 | realme Buds Air6 | R | = | 04 06 | 0 245 3279 2281
+        063012 | realme Buds Air6 Pro | R | = | 04 11 06 1B | 0 245 2279 2281
+        064812 | realme Buds Air7 | R | = | 04 11 06 1B | 0 245 2279 2281
+        064C12 | realme Buds Air7 Pro | R | = | 04 11 06 1B | 0 245 2261 2281
+        066812 | realme Buds Air8 | R | = | 04 11 06 1B | 0 245 2279 2281
+        066C12 | realme Buds Air8 Pro | R | = | 04 11 06 1B | 0 245 2261 2281
+        065C12 | realme Buds Clip | - | = | 11 06 1B | 0 245 2279
+        064012 | realme Buds N1 | S | = | 11 06 1B | 0 245 2279 2281
+        063812 | realme Buds N1 Pro | R | = | 04 06 | 0 245 3279 2281
+        693878 | realme Buds Q2 | - |  |  |
+        060C12 | realme Buds Q2s | - |  |  |
+        064412 | realme Buds T01 | -s |  | 06 | 0 27D 27D 27D
+        060020 | realme Buds T100 | -s |  | 06 |
+        061412 | realme Buds T100 | -s |  | 06 |
+        062812 | realme Buds T110 | -s |  | 06 | 0 27D 27D 27D
+        065452 | realme Buds T200 | Q | = | 11 06 1B | 0 245 2279 2281
+        065052 | realme Buds T200 Lite | -q | = | 11 06 | 0 27D 27D 27D
+        065852 | realme Buds T200x | Qq | = | 11 06 | 0 27D 227D 2281
+        062412 | realme Buds T300 | Q2 | = | 06 1B | 0 245 3279 2281
+        063C12 | realme Buds T310 | S | = | 11 06 1B | 0 245 2279 2281
+        067052 | realme Buds T500 | Q | = | 11 06 1B | 0 245 2279 2281
+        066452 | realme Buds T500 Pro | R | = | 04 11 06 1B | 0 245 2279 2281
+        067452 | realme Buds T500 Pro Harry Potter Edition | R | = | 04 11 06 1B | 0 245 2279 2281
+        C1E2B1 | realme Buds Wireless 2 | -n |  |  |
+        C70A6D | realme Buds Wireless 2 Neo | -n |  |  |
+        050412 | realme Buds Wireless 2S | -n |  |  |
+        050812 | realme Buds Wireless 3 | Qn | = | 11 06 1B |
+        050C12 | realme Buds Wireless 3 Neo | -n | = | 11 06 | 2265 2265 2265 2265
+        051412 | realme Buds Wireless 5 ANC | Rn | = | 11 06 1B | 2265 2265 2265 2265
+        051C52 | realme Buds Wireless 6 | -n | = | 11 06 1B | 2265 2265 2265 2265
+        052052 | realme Buds Wireless 6 ANC | Rn | = | 11 06 1B | 2265 2265 2265 2265
+        051812 | realme Buds Wireless 6 Neo | -n | = | 11 06 1B | 2265 2265 2265 2265
+        E3009F | realme Buds Wireless Pro | -n |  |  |
+        066012 | realme TechLife Buds | - | = | 11 06 1B | 0 245 2279
+        067852 | realme TechLife Buds T500 Pro | R | = | 04 11 06 1B | 0 245 2279 2281
         """;
 
-    public static readonly Model[] All = [.. Table.Split('\n').Select(l => l.Split('|', StringSplitOptions.TrimEntries)).Select(c => new Model(c[0], c[1], c[2], c[3], Convert.FromHexString(c[4].Replace(" ", "")),
+    private const string Realme = "0 Nature Balance,1 Bass Boost,2 Clear Vocals,3 Clear Bass"; // "=" in the table
+
+    public static readonly Model[] All = [.. Table.Split('\n').Select(l => l.Split('|', StringSplitOptions.TrimEntries)).Select(c => new Model(c[0], c[1], c[2], c[3] == "=" ? Realme : c[3], Convert.FromHexString(c[4].Replace(" ", "")),
         [.. c[5].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => Convert.ToInt32(x, 16))]))];
 
-    /// <summary>By the name first, because some buds report the id of a sister model. New OnePlus and OPPO buds are taken for what the recent ones are; for anything else only the basics show.</summary>
+    /// <summary>By the name first, because some buds report the id of a sister model. New OnePlus, OPPO and realme buds are taken for what the recent ones are; for anything else only the basics show.</summary>
     public static Model Find(string? id, string called)
     {
         id = id?[..4] switch { "1001" => "060414", "1002" => "060814", "1081" => "068414", "1082" => "068814", _ => id }; // one id per colour
         var same = All.Where(m => m.Name.Equals(called, StringComparison.OrdinalIgnoreCase)).ToList();
         return same.Find(m => m.Id == id) ?? same.FirstOrDefault() ?? Array.Find(All, m => m.Id == id)
-            ?? (Ours(called) ? new("", called, "A", "", [0x04, 0x11, 0x06, 0x1D], [0x204, 0x2265, 0x2261, 0x80, 0xE00]) : new("", called, "-", "", [0x06], []));
+            ?? (called.StartsWith("realme", StringComparison.OrdinalIgnoreCase) ? new("", called, "Q", Realme, [0x11, 0x06], [0, 0x245, 0x2279, 0x2281])
+            : Ours(called) ? new("", called, "A", "", [0x04, 0x11, 0x06, 0x1D], [0x204, 0x2265, 0x2261, 0x80, 0xE00]) : new("", called, "-", "", [0x06], []));
     }
 
-    public static bool Ours(string called) => called.StartsWith("OnePlus", StringComparison.OrdinalIgnoreCase) || called.StartsWith("OPPO", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Buds this app can talk to, going by their name. Their makers' speakers and phones aren't.</summary>
+    public static bool Ours(string called) => new[] { "OnePlus ", "OPPO ", "realme ", "DIZO " }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase)) && !called.Contains("Speaker", StringComparison.OrdinalIgnoreCase);
 
     public bool Neck => Noise.Contains('n');
     /// <summary>They feel being in an ear. The others say something constant, so it is never believed.</summary>
@@ -140,6 +192,9 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'B' => [("off", 1), ("clear", 2), ("max", 0)],
         'C' => [("off", 0), ("clear", 1), ("low", 2), ("max", 3)],
         'P' => [("off", 0), ("clear", 1), ("low", 2), ("max", 3), ("smart", 4)],
+        'R' => [("off", 0), ("clear", 1), ("low", 2), ("mid", 4), ("max", 3), ("smart", 5)],
+        'S' => [("off", 0), ("clear", 1), ("low", 2), ("mid", 4), ("max", 3)],
+        'Q' => [("off", 0), ("clear", 1), ("max", 3)],
         _ => [],
     };
 
@@ -149,6 +204,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'A' or 'F' => [new(2, "Noise cancelling"), new(4, "Transparency"), new(1, "Off")],
         'D' => [new(2, "Noise cancelling"), new(4, "Transparency"), new(0x800, "Adaptive"), new(1, "Off")],
         'B' => [new(1, "Noise cancelling"), new(4, "Transparency"), new(2, "Off")],
+        'R' or 'S' or 'Q' => [new(8, "Noise cancelling"), new(2, "Transparency"), new(1, "Off")],
         'C' => [new(8, "Max"), new(4, "Low"), new(2, "Transparency"), new(1, "Off")],
         _ => [],
     };

@@ -74,16 +74,40 @@ public sealed record Gesture(int Dev, int Button, int Act, int Fn);
 /// <param name="Main">The buds take their sound from this one.</param>
 public sealed record Host(string Id, string Name, bool Connected, bool ThisPc, bool Main, bool Playing);
 
-/// <summary>What the buds last reported. Only replies and pushes change it, never a write.</summary>
-public sealed class State(string called = "OnePlus Nord Buds 4 Pro")
+/// <summary>Google Fast Pair's message stream. Headphones of many makers open it to whoever they are connected to, and tell their battery and sometimes their noise mode. Group, code, length, data.</summary>
+public static class FastPair
 {
-    private Model _model = Model.Find(null, called);
+    public static byte[] Frame(byte group, byte code, params byte[] d) => [group, code, (byte)(d.Length >> 8), (byte)d.Length, .. d];
+
+    /// <summary>Takes the whole messages off the front of what has arrived.</summary>
+    public static List<(byte Group, byte Code, byte[] Data)> Take(List<byte> from)
+    {
+        var found = new List<(byte, byte, byte[])>();
+        for (int n; from.Count >= 4 && from.Count >= (n = 4 + (from[2] << 8 | from[3])); from.RemoveRange(0, n)) found.Add((from[0], from[1], [.. from.GetRange(4, n - 4)]));
+        return found;
+    }
+}
+
+/// <summary>What the buds last reported. Only replies and pushes change it, never a write.</summary>
+/// <param name="any">Headphones of another maker: what they tell is shown, but there is no way to change them.</param>
+public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = false)
+{
+    /// <summary>Headphones someone said look different from what the app took them for: true over the ears, false earbuds.</summary>
+    public static Dictionary<string, bool> Looks { get; set; } = [];
+
+    private Model _model = any ? new("", called, "-", "", [], []) : Model.Find(null, called);
+    private bool _one = any; // one battery, until a second one shows up
+    private readonly bool _worn = any && !Model.Ours(called) && !new[] { "bud", "pod", "dopes", "tws", "true wireless", "wf-", "ear", "liberty" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase)); // over the ears, going by the name
     private byte[] _can = [];
 
     public string Name => _model.Id == "" ? called : _model.Name;
     /// <summary>The app has a 3D model of exactly these.</summary>
     public bool Own => _model.Id == Model.Own;
-    public bool Neck => _model.Neck;
+    public bool Any { get; } = any;
+    /// <summary>One battery for the whole of it.</summary>
+    public bool Neck => _model.Neck || _one;
+    /// <summary>Drawn as a pair of headphones instead of two buds.</summary>
+    public bool Over => _one && Looks.GetValueOrDefault(called, _worn);
     public bool Wears => _model.Wears;
     public int Game => _model.Game;
     public IEnumerable<string> Modes => Can(0x0404) ? _model.Modes.Select(m => m.Name) : [];
@@ -93,7 +117,11 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro")
     /// <summary>How many own curves fit. 0 until the buds have shown that they keep any.</summary>
     public int Room { get; private set; }
     public int[][] Touches => _model.Touches;
-    public bool Rings => Can(0x0400);
+    public bool Rings => Streams || Can(0x0400) && !_model.Noise.Contains('q');
+    /// <summary>Headphones of another maker have opened their Fast Pair stream.</summary>
+    public bool Streams { get; set; }
+    /// <summary>They answer under a number of their own instead of the one they were asked with.</summary>
+    public bool Loose => _model.Noise.Contains('s');
     /// <summary>Other devices can be connected and let go from here.</summary>
     public bool Links => Can(0x0429);
     /// <summary>The buds tell this PC about touches.</summary>
@@ -201,6 +229,24 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro")
 
     private static bool Set(Action a) { a(); return true; }
 
+    /// <summary>Applies one message of the Fast Pair stream.</summary>
+    public bool Hear(byte group, byte code, byte[] d)
+    {
+        lock (this)
+        {
+            if ((group, code) == (3, 3) && d.Length > 0) // left, right, case. The spec has no word on headphones with one battery, so take one byte or one known number as that
+            {
+                if (d.Length > 1 && (!_worn || d.Skip(1).Any(b => (b & 0x7F) <= 100))) _one = false;
+                return _one ? One(d[0]) : Battery([(byte)Math.Min(d.Length, 3), .. d.Take(3).SelectMany((b, i) => new[] { (byte)(i + 1), b })]);
+            }
+            if ((group, code) == (8, 0x13) && d.Length > 3 && (d[3] switch { 0x80 => "clear", 0x40 => "adaptive", 0x20 => "off", 0x08 => "max", _ => null }) is { } mode) { Noise = mode; return true; }
+            return false;
+        }
+    }
+    /// <summary>The one number Windows keeps for a headset.</summary>
+    public bool Hear(int percent) { lock (this) return _one && percent != Ears[1].Level && One((byte)percent); }
+    private bool One(byte raw) { Ears[2] = Ears[2] with { Out = true }; return Battery([1, 1, raw]); }
+
     private bool Battery(ReadOnlySpan<byte> r)
     {
         for (int i = 0; i < r[0]; i++)
@@ -217,7 +263,7 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro")
         for (int i = 0; i < r[0]; i++)
         {
             int part = r[1 + i * 2], bits = r[2 + i * 2];
-            if (Ears.TryGetValue(part, out var e)) Ears[part] = e with { Out = (bits & 1) != 0, Worn = Wears && (bits & 2) != 0 };
+            if (Ears.TryGetValue(part, out var e)) Ears[part] = e with { Out = (bits & 3) != 0, Worn = Wears && (bits & 2) != 0 };
         }
         return r[0] > 0;
     }
@@ -288,12 +334,12 @@ public sealed class Buds : IDisposable
     public const int Hush = 0;
 
     /// <summary>Before the first connection it goes by the pair Windows knows, so the right buds are on screen from the start.</summary>
-    public State State { get; private set; } = Bt.Paired(false) is [var (_, name), ..] ? new(name) : new("");
+    public State State { get; private set; } = Bt.Paired(false) is [var (_, name), ..] ? new(name, !Bt.Ours(name)) : new("");
     public event Action? Changed;
     /// <summary>A bud was touched: which one (1 left, 2 right) and how (1 to 3 taps, 4 a hold).</summary>
     public event Action<int, int>? Tapped;
-    /// <summary>The control link is open, though the buds may still be answering.</summary>
-    public bool Linked => _socket != Bt.None;
+    /// <summary>They are here, though they may still be answering.</summary>
+    public bool Linked { get; private set; }
 
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
@@ -301,6 +347,7 @@ public sealed class Buds : IDisposable
     private byte _seq;
     private sealed record Pending(ushort Cmd, byte Seq, TaskCompletionSource<byte[]> Done);
     private volatile Pending? _waiting;
+    private volatile bool _mute, _heard; // mute: the link opened, but it isn't one that answers us
 
     public void Start() => new Thread(Run) { IsBackground = true, Name = "buds" }.Start();
 
@@ -314,9 +361,11 @@ public sealed class Buds : IDisposable
             // Only dial buds that are already connected: dialling absent ones would page them away from the phone.
             foreach (var (address, name) in here)
             {
-                var s = Bt.Open(address);
-                if (s == Bt.None) continue;
-                Serve(s, name);
+                var s = Bt.Ours(name) ? Bt.Open(address, name) : Bt.None;
+                _mute = false;
+                if (s != Bt.None) Serve(s, name);
+                else if (Bt.Ours(name) && missed <= 10) continue;
+                if (s == Bt.None || _mute) Listen(address, name); // the battery at least
                 missed = 0;
                 break;
             }
@@ -327,23 +376,74 @@ public sealed class Buds : IDisposable
     private void Serve(nuint s, string name)
     {
         _socket = s;
+        Linked = true;
+        _heard = false;
         State = new State(name);
         var reader = new Reader();
         var chunk = new byte[2048];
         _ = Task.Run(ReadAll);
         _ = Task.Run(() => Watch(s));
         for (int n; (n = Bt.recv(s, chunk, chunk.Length, 0)) > 0;)
-            foreach (var m in reader.Feed(chunk.AsSpan(0, n))) Receive(m);
-        _socket = Bt.None;
-        Bt.closesocket(s);
+            foreach (var m in reader.Feed(chunk.AsSpan(0, n))) { _heard = true; Receive(m); }
         _waiting?.Done.TrySetCanceled();
-        State.Connected = false;
+        Leave();
+    }
+
+    private void Leave()
+    {
+        var s = _socket;
+        _socket = Bt.None;
+        if (s != Bt.None) Bt.closesocket(s);
+        Linked = State.Connected = false;
         Changed?.Invoke();
     }
 
+    /// <summary>Headphones without a control link: hears what they tell by themselves, and else asks Windows for the one number it has. Ends when they leave, or when buds with a control link come.</summary>
+    private void Listen(ulong address, string name)
+    {
+        var state = State = new State(name, true);
+        Linked = true;
+        var inbox = new List<byte>();
+        var chunk = new byte[512];
+        long start = Environment.TickCount64, dial = 0, again = _mute ? long.MaxValue : start + 60_000;
+        while (!_stop.IsCancellationRequested && Bt.Paired(true) is [var (first, _), ..] && first == address)
+        {
+            if (_socket == Bt.None && Environment.TickCount64 >= dial)
+            {
+                _socket = Bt.Open(address, Bt.Stream, out bool offered);
+                dial = Environment.TickCount64 + (offered ? 30_000 : 300_000);
+                inbox.Clear();
+                Send(FastPair.Frame(8, 0x11)); // which noise mode is on; the rest comes unasked
+            }
+            if (Bt.Ours(name) && Environment.TickCount64 >= again)
+            {
+                again = Environment.TickCount64 + 60_000;
+                if (Bt.Open(address, name) is var s && s != Bt.None) { Leave(); Serve(s, name); return; } // their own link works after all
+            }
+            bool heard = false, open = _socket != Bt.None;
+            state.Streams = open;
+            if (!open) heard = Bt.Battery(address) is { } percent && state.Hear(percent);
+            else if (Bt.Ready(_socket, 1000))
+            {
+                int n = Bt.recv(_socket, chunk, chunk.Length, 0);
+                if (n <= 0) { Bt.closesocket(_socket); _socket = Bt.None; continue; }
+                inbox.AddRange(chunk.AsSpan(0, n));
+                foreach (var (group, code, data) in FastPair.Take(inbox))
+                    if (group == 0xFF) _ack?.TrySetResult(code == 1);
+                    else heard |= state.Hear(group, code, data);
+            }
+            if (!state.Connected && (state.Ears.Values.Any(e => e.Level != null) || Environment.TickCount64 - start > 4000)) heard = state.Connected = true; // a moment, so that the first picture has the numbers
+            if (heard) Changed?.Invoke();
+            if (!open) _stop.Token.WaitHandle.WaitOne(1000);
+        }
+        Leave();
+    }
+
+    private volatile TaskCompletionSource<bool>? _ack;
+
     private void Receive(Msg m)
     {
-        if (_waiting is { } w && m.Cmd == w.Cmd && m.Seq == w.Seq)
+        if (_waiting is { } w && m.Cmd == w.Cmd && (m.Seq == w.Seq || State.Loose))
         {
             if (State.Apply(m.Cmd, m.Data)) Changed?.Invoke();
             w.Done.TrySetResult(m.Data);
@@ -378,7 +478,7 @@ public sealed class Buds : IDisposable
         await _turn.WaitAsync();
         try
         {
-            if (_socket == Bt.None || !State.Can(cmd)) return null;
+            if (_socket == Bt.None || State.Any || !State.Can(cmd)) return null; // other makers' headphones never get one of our commands
             _seq = (byte)(_seq % 0xBF + 1);
             var done = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
             _waiting = new((ushort)(cmd | 0x8000), _seq, done);
@@ -394,6 +494,7 @@ public sealed class Buds : IDisposable
         if (await Ask(0x0100) == null) await Ask(0x0100); // everything else hangs on it
         await Ask(0x0103);
         var offered = await Ask(0x0200);
+        if (!_heard && _socket is var s && s != Bt.None) { _mute = true; Bt.closesocket(s); return; }
         if (offered is { Length: > 2 })
         {
             byte[] codes = [.. offered.Skip(2).Where(c => c is 1 or 2 or 3 or 0xF1)];
@@ -580,6 +681,12 @@ public sealed class Buds : IDisposable
     /// <summary>The ring is loud, so it never starts while a bud is in an ear.</summary>
     public async Task<string?> Ring(bool on)
     {
+        if (State.Any)
+        {
+            var ack = _ack = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Send(FastPair.Frame(4, 1, (byte)(!on ? 0 : State.Neck ? 1 : 3), 30)); // it stops by itself after half a minute
+            return await Task.WhenAny(ack.Task, Task.Delay(1500)) == ack.Task && await ack.Task ? null : on ? "They didn't answer. Not every pair can ring." : null;
+        }
         if (on)
         {
             await Ask(0x0109);
@@ -599,14 +706,16 @@ public sealed class Buds : IDisposable
 internal static class Bt
 {
     public static readonly nuint None = nuint.MaxValue;
-    private static readonly Guid Control = new("0000079A-D102-11E1-9B23-00025B00A5A5");
-    // Known limit: matched by name; renamed buds need EARMARK_NAME set. Match on the service id if that bites.
+    private static readonly Guid Control = new("0000079A-D102-11E1-9B23-00025B00A5A5"), Older = new("00001107-D102-11E1-9B23-00025B00A5A5"), Serial = new("00001101-0000-1000-8000-00805F9B34FB");
+    public static readonly Guid Stream = new("DF21FE2C-2515-4FDB-8886-F12C4D67927C");
+    // Known limit: matched by name; renamed buds need EARMARK_NAME set, or only show their battery.
     private static readonly string? Name = Environment.GetEnvironmentVariable("EARMARK_NAME") is { Length: > 0 } n ? n : null;
-    /// <summary>Whether a device, or its sound as Windows names it, belongs to buds this app knows.</summary>
-    public static bool Ours(string name) => (Name is { } n ? [n] : new[] { "OnePlus ", "OPPO " }).Any(x => name.Contains(x, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Whether a device, or its sound as Windows names it, belongs to buds this app can control.</summary>
+    public static bool Ours(string name) => Name is { } n ? name.Contains(n, StringComparison.OrdinalIgnoreCase) : Model.Ours(name);
 
     static Bt() => WSAStartup(0x0202, new byte[512]);
 
+    /// <summary>The buds this app can control first, then headphones of any other maker.</summary>
     public static List<(ulong Address, string Name)> Paired(bool connected)
     {
         var found = new List<(ulong, string)>();
@@ -614,24 +723,61 @@ internal static class Bt
         var d = new Device { Size = Marshal.SizeOf<Device>(), Name = "" };
         var h = BluetoothFindFirstDevice(ref q, ref d);
         if (h == 0) return found;
-        do if ((d.Connected != 0 || !connected) && (d.Class >> 8 & 31) == 4 && Ours(d.Name)) found.Add((d.Address, d.Name)); // class 4 is sound: a OnePlus phone isn't buds
+        do if ((d.Connected != 0 || !connected) && (d.Class >> 8 & 31) == 4 && (Ours(d.Name) || (d.Class >> 2 & 63) is 1 or 6)) found.Add((d.Address, d.Name)); // class 4 is sound: a OnePlus phone isn't buds. 1 and 6 in it are worn on the head, the others are speakers and cars
         while (BluetoothFindNextDevice(h, ref d));
         BluetoothFindDeviceClose(h);
-        return found;
+        return [.. found.OrderBy(x => !Ours(x.Item2))];
     }
 
-    public static nuint Open(ulong address)
+    /// <summary>The control link. Some realme buds have it under another number; on other makes the plain one belongs to the chip.</summary>
+    public static nuint Open(ulong address, string name)
     {
+        foreach (var service in name.Contains("realme", StringComparison.OrdinalIgnoreCase) ? new[] { Control, Older, Serial } : [Control])
+            if (Open(address, service, out bool offered) is var s && (s != None || offered)) return s;
+        return None;
+    }
+
+    /// <param name="offered">False when they said that they have no such service.</param>
+    public static nuint Open(ulong address, Guid service, out bool offered)
+    {
+        offered = true;
         var s = socket(32, 1, 3); // AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM
         if (s == None) return None;
         var to = new byte[30]; // SOCKADDR_BTH: family, address, service id, port 0 = look it up
         BinaryPrimitives.WriteUInt16LittleEndian(to, 32);
         BinaryPrimitives.WriteUInt64LittleEndian(to.AsSpan(2), address);
-        Control.TryWriteBytes(to.AsSpan(10));
+        service.TryWriteBytes(to.AsSpan(10));
         if (connect(s, to, to.Length) == 0) return s;
+        offered = Marshal.GetLastPInvokeError() != 10049;
         closesocket(s);
         return None;
     }
+
+    /// <summary>Whether something has arrived, or the link has ended, within this time.</summary>
+    public static bool Ready(nuint s, int ms) { var p = new Poll { Socket = s, Wanted = 0x0100 }; return WSAPoll(ref p, 1, ms) != 0; }
+
+    /// <summary>The battery Windows itself has heard of, from headsets that tell it over the hands-free link.</summary>
+    public static int? Battery(ulong address)
+    {
+        if (CM_Get_Device_ID_List_Size(out int n, "BTHENUM", 1) != 0) return null;
+        var all = new char[n];
+        if (CM_Get_Device_ID_List("BTHENUM", all, n, 1) != 0) return null;
+        var key = new PropertyKey { Set = new("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), Id = 2 };
+        foreach (var id in new string(all).Split('\0').Where(x => x.Contains($"{address:X12}", StringComparison.OrdinalIgnoreCase)))
+        {
+            var level = new byte[1];
+            int size = 1;
+            if (CM_Locate_DevNode(out uint node, id, 0) == 0 && CM_Get_DevNode_Property(node, ref key, out _, level, ref size, 0) == 0 && level[0] is > 0 and <= 100) return level[0];
+        }
+        return null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Poll { public nuint Socket; public short Wanted, Got; }
+    [StructLayout(LayoutKind.Sequential)] private struct PropertyKey { public Guid Set; public int Id; }
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_ID_List_SizeW")] private static extern int CM_Get_Device_ID_List_Size(out int len, string filter, int flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Get_Device_ID_ListW")] private static extern int CM_Get_Device_ID_List(string filter, [Out] char[] all, int len, int flags);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode, EntryPoint = "CM_Locate_DevNodeW")] private static extern int CM_Locate_DevNode(out uint node, string id, int flags);
+    [DllImport("cfgmgr32.dll", EntryPoint = "CM_Get_DevNode_PropertyW")] private static extern int CM_Get_DevNode_Property(uint node, ref PropertyKey key, out int type, byte[] value, ref int size, int flags);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Search { public int Size, Authenticated, Remembered, Unknown, Connected, Inquire; public byte Timeout; public nint Radio; }
@@ -647,9 +793,10 @@ internal static class Bt
     [DllImport("bluetoothapis.dll", CharSet = CharSet.Unicode)] private static extern nint BluetoothFindFirstDevice(ref Search q, ref Device d);
     [DllImport("bluetoothapis.dll", CharSet = CharSet.Unicode)] private static extern bool BluetoothFindNextDevice(nint h, ref Device d);
     [DllImport("bluetoothapis.dll")] private static extern bool BluetoothFindDeviceClose(nint h);
+    [DllImport("ws2_32.dll")] private static extern int WSAPoll(ref Poll p, int n, int ms);
     [DllImport("ws2_32.dll")] private static extern int WSAStartup(ushort v, byte[] data);
     [DllImport("ws2_32.dll")] private static extern nuint socket(int af, int type, int proto);
-    [DllImport("ws2_32.dll")] private static extern int connect(nuint s, byte[] to, int len);
+    [DllImport("ws2_32.dll", SetLastError = true)] private static extern int connect(nuint s, byte[] to, int len);
     [DllImport("ws2_32.dll")] public static extern int send(nuint s, byte[] b, int len, int flags);
     [DllImport("ws2_32.dll")] public static extern int recv(nuint s, byte[] b, int len, int flags);
     [DllImport("ws2_32.dll")] public static extern int closesocket(nuint s);

@@ -1,7 +1,8 @@
 """Builds buds.bin: the 3D model of the Nord Buds 4 Pro, their case, and the ear they go into.
 Builds common.bin: the design every other model is shown with. It borrows the ear and the ear tips.
+Builds phones.bin: a pair of headphones, for anything that sits over the ears.
 
-    python model/build.py [common]        (needs numpy, scipy, scikit-image)
+    python model/build.py [common | phones]        (needs numpy, scipy, scikit-image)
 
 Everything is in millimetres. The smooth organic parts are distance fields turned into meshes, with
 normals taken from the field itself. The case shell and the ear tip are laid out point by point, so
@@ -77,6 +78,7 @@ ZB, DOME, P = 6.7, 6.3, 2.4          # half thickness of the side band, bulge of
 SEAM = 8.5                           # height at which the lid parts from the base
 SEAT = V(-14.7, SEAM + 3.0, 1.0)     # where a bud's centre sits in the case
 
+PHONES = sys.argv[1:] == ["phones"]
 if COMMON := sys.argv[1:] == ["common"]:             # a pebble, and a bud with a slim round stem
     BODY, BLEND, STEM_R, STEM_WIDE, STEM_K = V(8.7, 8.9, 8.2), 7.4, 2.55, 1.0, 2.0
     A, B, N, ZB, DOME, P, SEAM = 33.0, 24.6, 2.65, 4.5, 9.0, 2.3, 7.4
@@ -177,6 +179,76 @@ def ear(p):
     f = smin(f, ellipsoid(p - V(3.2, -13.8, 7), V(4.6, 3.2, 3.8)), 5)                # antitragus
     f = smax(f, -ellipsoid(p - V(-6.6, -2.4, 5), V(3.2, 3.8, 4.8)), 2)               # the canal, only a dimple: a bud covers it
     return smin(f, z, 7)                                                             # it grows out of the wall
+
+
+# ---------------------------------------------------------------- the headphones
+
+# The left half, from the middle of the headband to the left cup; the stage draws it twice. Small, as if on the
+# same table as the buds. The origin is the middle of the whole thing, x runs from ear to ear.
+CUP, LEAN = V(-18.6, -10.2, 0), np.radians(7)        # the middle of a cup, and how far its top leans in
+CUP_Y, CUP_Z, CUP_X, CUP_DOME = 11.6, 9.4, 2.7, 1.5  # half sizes, and the bulge of the outer face
+ARCH = curve([(-20.0, -4.0, .95, 1.75), (-20.7, 3.0, .95, 1.85), (-19.6, 10.5, 1.15, 2.6), (-14.8, 18.3, 1.4, 3.3), (-7.6, 22.8, 1.55, 3.7), (0, 24.2, 1.6, 3.8), (7.6, 22.8, 1.55, 3.7)], 91)   # x, y, half thickness, half width
+ARCH = np.vstack([ARCH[ARCH[:, 0] < -0.2], [0, 24.2, 1.6, 3.8]])
+
+
+def in_cup(p):
+    q = p - CUP
+    c, s = np.cos(LEAN), np.sin(LEAN)
+    return np.stack([c * q[..., 0] - s * q[..., 1], s * q[..., 0] + c * q[..., 1], q[..., 2]], -1)
+
+
+def oval(q, by=0.0):
+    """Distance in the plane of the cup to its outline, drawn in by some millimetres."""
+    y, z, b, a = q[..., 1], q[..., 2], CUP_Y - by, CUP_Z - by
+    k0, k1 = np.sqrt((y / b) ** 2 + (z / a) ** 2), np.sqrt((y / b ** 2) ** 2 + (z / a ** 2) ** 2)
+    return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
+
+
+def rounded(u, v, r):
+    u, v = u + r, v + r
+    return np.minimum(np.maximum(u, v), 0) + np.sqrt(np.maximum(u, 0) ** 2 + np.maximum(v, 0) ** 2) - r
+
+
+def strap(p, line):
+    """A flat band along a line in the xy plane."""
+    best, thin, wide = np.full(p.shape[:-1], 1e9), np.zeros(p.shape[:-1]), np.zeros(p.shape[:-1])
+    for a, b in zip(line[:-1], line[1:]):
+        ab = b[:2] - a[:2]
+        h = np.clip(((p[..., :2] - a[:2]) @ ab) / (ab @ ab), 0, 1)
+        d = length(p[..., :2] - a[:2] - h[..., None] * ab)
+        near = d < best
+        best = np.where(near, d, best)
+        thin, wide = (np.where(near, a[k] + (b[k] - a[k]) * h, old) for k, old in ((2, thin), (3, wide)))
+    return rounded(best - thin, np.abs(p[..., 2]) - wide, 0.9)
+
+
+mirrored = lambda p: np.stack([-np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)
+
+
+def shell(p):
+    p = mirrored(p)
+    q = in_cup(p)
+    d = oval(q)
+    dome = CUP_X + CUP_DOME * np.clip(1 - (d / CUP_Z + 1) ** 2, 0, 1)
+    cup = rounded(d, np.where(q[..., 0] < 0, -q[..., 0] - dome, q[..., 0] - CUP_X), 2.2)
+    return smin(cup, strap(p, ARCH), 1.6)
+
+
+def pads(p):
+    """The soft parts: a cushion on each cup, and the lining under the headband."""
+    p = mirrored(p)
+    q = in_cup(p)
+    x = q[..., 0] - CUP_X - 1.9
+    ring = (np.abs(oval(q, 3.0)) ** 2.4 + (np.abs(x) * 1.12) ** 2.4 + 1e-9) ** (1 / 2.4) - 2.75
+    cloth = rounded(oval(q, 2.0), np.abs(q[..., 0] - CUP_X + 0.2) - 0.7, 0.3)
+    top = ARCH[ARCH[:, 0] > -18.4].copy()
+    away = np.gradient(top[:, :2], axis=0)
+    away = unit(np.stack([away[:, 1], -away[:, 0]], -1))
+    grow = np.clip(np.linspace(0, 1.15, len(top)), 0, 1)
+    grow = (grow * grow * (3 - 2 * grow))[:, None]        # it swells out of the band, and has no edge where it starts
+    top[:, :2] += away * 1.55 * grow
+    top[:, 2:] = [0.5, 2.4] + [0.75, 0.9] * grow
+    return np.minimum(smin(ring, cloth, 0.8), strap(p, top))
 
 
 # ---------------------------------------------------------------- meshing
@@ -359,7 +431,18 @@ def check(name, v, n, t):
     assert len(v) < 65536, f"{name}: {len(v)} points do not fit 16-bit indices"
 
 
+def phones():
+    both = sampled(lambda p: np.minimum(shell(p), pads(p)), (-27, -25, -14), (27, 29, 14), 0.6)
+    parts = {}
+    for name, f, step in (("bud", shell, 0.4), ("tip", pads, 0.36)):
+        v, n, t = from_field(f, (-26, -24, -12), (step, 28, 12), step)     # a little past the middle, or a gap shows between the halves
+        parts[name] = (v, n, t, shade(v, n, both, reach=10))
+    return parts
+
+
 def main():
+    if PHONES:
+        return save("phones.bin", phones(), 0)
     parts = {}
     both = sampled(lambda p: np.minimum(bud(p), tip_solid(p)), (-22, -34, -20), (26, 18, 18))
     v, n, t = from_field(bud, (-13, -25.5, -10), (15, 10, 10), 0.42)
@@ -389,6 +472,10 @@ def main():
 
     if COMMON:
         del parts["tip"]
+    save("common.bin" if COMMON else "buds.bin", parts, grille)
+
+
+def save(file, parts, grille):
     head, blob = {"parts": {}, "tip": TIP.tolist(), "grille": grille, "seat": SEAT.tolist(), "seam": SEAM, "hinge": [0, SEAM, -float(face(0, SEAM)) + 1.4],
                   "outline": [A, B, N, ZB, DOME, P]}, b""
     for name, (v, n, t, ao) in parts.items():
@@ -404,7 +491,7 @@ def main():
         print(f"{name:5} {len(v):6} points {len(t):6} triangles")
     h = json.dumps(head).encode()
     h += b" " * (-len(h) % 4)
-    out = pathlib.Path(__file__).resolve().parent.parent / ("common.bin" if COMMON else "buds.bin")
+    out = pathlib.Path(__file__).resolve().parent.parent / file
     out.write_bytes(struct.pack("<I", len(h)) + h + blob)
     print(f"{out.name}: {out.stat().st_size / 1024:.0f} KB")
 

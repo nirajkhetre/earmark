@@ -1,5 +1,5 @@
 'use strict';
-/* The 3D stage: the buds and their case (buds.bin and common.bin, built by model/build.py), lit like a product shoot.
+/* The 3D stage: the buds and their case, or a pair of headphones (buds.bin, common.bin and phones.bin, built by model/build.py), lit like a product shoot.
    Plain WebGL2, no library. Everything is in millimetres; every movement is a critically damped spring. */
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -93,7 +93,7 @@ float shaded(vec4 b, vec3 n) { vec3 d = b.xyz - w; float l = length(d); return 1
 void main() {
   if (kind == 2 && inside(o) > -1.72) discard;
   if (kind == 3 && inside(o) > -1.0) discard;
-  vec3 N = normalize(on), al = skin, add = vec3(0); float rough = .42, f0 = .045, metal = 0., ao = a, coat = pearl, alpha = 1.;
+  vec3 N = normalize(on), al = skin, add = vec3(0); float rough = .42, f0 = .045, metal = 0., ao = a, coat = pearl, alpha = 1., tap_ = 1.;
   if (kind == 0) {
     float d, m;
     rough = .34;
@@ -175,6 +175,19 @@ void main() {
     rough = .8; f0 = .03; coat = 0.; al *= 1. + .25 * exp(-max(h, 0.) * 1.3) * step(.5, sink);
     float far = length(w - ball0.xyz) - wave.x; add += tint * wave.y * exp(-far * far * .055) * (1. - flat_);   // the sound that spreads when a bud seals
   }
+  else if (kind == 10) {
+    // headphones: a polished ring let into each cup, and a polished slider between cup and headband
+    vec2 e = o.xy - vec2(-18.6, -10.2); vec3 q = vec3(.9925 * e.x - .1219 * e.y, .1219 * e.x + .9925 * e.y, o.z); float r = length(q.yz / vec2(11.6, 9.4)), out_ = step(on.x, -.25);
+    rough = .36;
+    float d = abs(r - .70) * 10.4 - .30, m = cover(d) * out_; al *= 1. - .5 * smoothstep(.22, .02, d) * out_;
+    float d2 = abs(o.y - 5.6) - 2.3, m2 = cover(d2) * step(1.05, r); al *= 1. - .45 * smoothstep(.3, .0, abs(d2)) * step(1.05, r);
+    N = normalize(N + vec3(0., q.yz / max(length(q.yz), .1)) * (r - .70) * 9. * m);
+    rough = mix(rough, .25, cover((r - .70) * 10.4) * out_);
+    if (on.z > .25) { d = pill(vec2(q.y + 6.6, q.x + .3), .75, .27); float s = cover(d); al = mix(al, vec3(.01), s); coat *= 1. - s; }
+    al *= mix(1., .55, smoothstep(.16, .04, abs(q.x - 2.35)) * step(r, 1.06) * step(.8, r));      // the seam where the cushion sits
+    m = max(m, m2); al = mix(al, vec3(.90, .885, .86), m); metal = m; rough = mix(rough, .17 + .10 * m2, m);
+    coat *= 1. - .6 * m; alpha = 1.; tap_ = smoothstep(1.14, 1.05, r);
+  } else if (kind == 11) { rough = .85; f0 = .03; coat = 0.; al *= .50 + .03 * sin(o.y * 9.) * sin(o.z * 9. + o.x * 9.); }
   else if (kind >= 7) {
     // the laptop and the phone: the shell of the case again, with dark glass let into it
     rough = .42; coat = pearl * .6;
@@ -209,9 +222,9 @@ void main() {
     float e = fwidth(s) * .8 + .03, under = smoothstep(e, -e, s), deep = max(-s, 0.), core = mix(.16, 1., smoothstep(.05, .98, nv));
     float rise = flow * pow(.5 + .5 * sin(w.y * .42 - time * 2.6), 5.);
     vec3 pale = sqrt(tint), body = pow(tint, vec3(mix(.62, 1.45, smoothstep(0., 24., deep) * (1. - .6 * rise))));       // pale at the surface, deep at the foot
-    under *= juice * (1. - metal) * coat / (kind == 0 ? pearl : pearl * .35);                                 // slots, pins and lettering are in the shell, not in the liquid
+    under *= tap_ * juice * (1. - metal) * coat / (kind == 0 || kind == 10 ? pearl : pearl * .35);                                 // slots, pins and lettering are in the shell, not in the liquid
     // look on through the shell: where the line of sight crosses the surface inside, its top shows as a pale ellipse
-    float chord = kind == 4 ? 14. : mix(15., 5., smoothstep(-6., -10., o.y)), s2 = s - dot(v, level.xyz) * chord * nv, top = smoothstep(e, -e, min(s, s2)) - smoothstep(e, -e, max(s, s2));
+    float chord = kind == 4 ? 14. : kind == 10 ? 6. : mix(15., 5., smoothstep(-6., -10., o.y)), s2 = s - dot(v, level.xyz) * chord * nv, top = smoothstep(e, -e, min(s, s2)) - smoothstep(e, -e, max(s, s2));
     float focus = pow(max(dot(n, normalize(vec3(.62, -.46, .64))), 0.), 5.);                         // light gathers on the far side, as it does in a glass
     coat *= 1. - .8 * under; al = mix(al, body * .30 + al * .10, under);
     add += under * (body * (.05 + .50 * core + .45 * rise) + pale * (focus * .34 + .16 * core * exp(-deep * .16))) + juice * (mix(pale, vec3(1.), .4) * (exp(-s * s / .02) * .5 * core + top * .34) + tint * exp(-max(s, 0.) * .42) * (1. - smoothstep(e, -e, s)) * .17);
@@ -320,8 +333,8 @@ function Stage(canvas, buffer, set) {
   gl.bindVertexArray(null);
   return { info, mesh };
   };
-  const { info, mesh } = read(buffer), first = { info, mesh: { ...mesh } };
-  let form = info, second = null;                       // form: whose case it is
+  const { info, mesh } = read(buffer), kits = { own: { info, mesh: { ...mesh } } };
+  let form = info, kit = 'own';                         // form: whose case it is. kit: own, common or phones
   // a slab with round corners and soft edges, lying in the xy plane: laptops and phones are made of them
   const slab = (w, h, d, r, e) => {
     const P = [], T = [], N = 44, Q = 5, rows = [[0, d / 2, 0, 1]];
@@ -357,6 +370,7 @@ function Stage(canvas, buffer, set) {
   // ---- what is where ----
   // how a left bud sits in a left ear, and the way it comes in; the right side is the mirror image
   const FIT = [0.1084, 0.6267, -0.0331, 0.7709], IN = [.9, -2.6, 11.2], NEAR = [9, -5, 36], STEM = [[-8.7, 8, 0], [-8.7, -23.6, 0]];
+  const CUP = [-18.6, -10.2, 0], RIM = [[-17.2, 1.3, 0], [-20, -21.7, 0]];             // the left cup of the headphones, its top and its foot
   const pose = (p, r, speed) => ({ p: new Spring(p, speed), r: new Spring(euler(r), speed) });
   const S = {
     buds: [pose([-17, 4, 0], [0, 0, 0], 5.2), pose([17, 4, 0], [0, 0, 0], 4.7)],
@@ -399,15 +413,15 @@ function Stage(canvas, buffer, set) {
     const cp = S.case.p.value, C = mul(qmat(qmul(spin, qnorm(S.case.r.value)), [cp[0], cp[1] + bob(4, .35), cp[2]]), scale(S.size.value));
     const { seat, hinge, seam, outline: [wide, high, square] } = form;
     const L = mul(mul(mul(C, move(...hinge)), turnX(-S.lid.value * 104 * RAD)), move(-hinge[0], -hinge[1], -hinge[2]));
-    const caseQ = qnorm(S.case.r.value), B = [0, 1].map(i => {
-      const side = i ? -1 : 1, out = S.out[i].value, up = ease(out / .5), go = ease((out - .32) / .68);
+    const over = kit === 'phones', caseQ = qnorm(S.case.r.value), B = [0, 1].map(i => {   // two halves of one pair of headphones move as one
+      const j = over ? 0 : i, side = i ? -1 : 1, out = S.out[i].value, up = ease(out / .5), go = ease((out - .32) / .68);
       const from = at(C, [seat[0] * side, seat[1] + up * 25, seat[2]]), b = S.buds[i], p = b.p.value;
       const loose = 1 - S.fit[i].value, own = qmix([0, 0, 0, 1], spin, loose);          // in the ear it holds still
-      const to = [p[0], p[1] + bob(i * 1.9, .9) * loose, p[2]], wave = about(0, 0, 1, bob(i * 2.3 + 1, 1.1) * loose);
+      const to = [p[0], p[1] + bob(j * 1.9, .9) * loose, p[2]], wave = about(0, 0, 1, bob(j * 2.3 + 1, 1.1) * loose);
       const q = qmix(qmul(spin, caseQ), qmul(qmul(own, wave), qnorm(b.r.value)), go);
       const arc = Math.sin(go * Math.PI) * 5, k = S.size.value + (S.zoom.value - S.size.value) * go;
-      const c = from.map((v, j) => v + (to[j] - v) * go + (j === 1 ? arc : 0));
-      return { m: mul(mul(qmat(q, c), scale(k)), scale(side, 1, 1)), c, pit: 1 - ease(out / .4), k };
+      const c = from.map((v, j) => v + (to[j] - v) * go + (j === 1 ? arc : 0)), m = mul(mul(qmat(q, c), scale(k)), scale(side, 1, 1));
+      return { m, c: over ? at(m, CUP) : c, pit: 1 - ease(out / .4), k };
     });
 
     const T = S.tools.map((t, i) => { const p = t.p.value, up = S.toolSeen[i].value; return mul(qmat(qmul(spin, qnorm(t.r.value)), [p[0], p[1] + bob(6 + i * 2, .5), p[2] - (1 - up) * 26]), scale(.88 + .12 * up)); });
@@ -416,8 +430,8 @@ function Stage(canvas, buffer, set) {
     const project = p => { const h = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; return [(VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12]) / h, (VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13]) / h]; };
     const onScreen = p => { const [x, y] = project(p); return [(1 + x) / 2 * canvas.clientWidth, (1 - y) / 2 * canvas.clientHeight]; };
     const full = S.level.map(l => clamp(l.value)), charge = B.map((b, i) => {
-      const [top, foot] = STEM.map(p => at(b.m, p)), y = [b.c[1] - 8.8 * b.k, b.c[1] + 8.8 * b.k, foot[1], top[1]], lo = Math.min(...y), Y = lo + (Math.max(...y) - lo) * full[i] * .86;   // even a full bud keeps a cap of clear shell
-      const u = clamp((Y - foot[1]) / ((top[1] - foot[1]) || 1)), s = i ? 1 : -1, mark = b.pit > .5 ? [b.c[0] + s * 11 * b.k, Math.max(Y, b.c[1] + 2), b.c[2]] : foot.map((v, j) => v + (top[j] - v) * u + (j ? 0 : s * 2.9 * b.k));
+      const [top, foot] = (over ? RIM : STEM).map(p => at(b.m, p)), y = [...(over ? [] : [b.c[1] - 8.8 * b.k, b.c[1] + 8.8 * b.k]), foot[1], top[1]], lo = Math.min(...y), Y = lo + (Math.max(...y) - lo) * full[i] * .86;   // even a full bud keeps a cap of clear shell
+      const u = clamp((Y - foot[1]) / ((top[1] - foot[1]) || 1)), s = i ? 1 : -1, mark = b.pit > .5 ? [b.c[0] + s * 11 * b.k, Math.max(Y, b.c[1] + 2), b.c[2]] : foot.map((v, j) => v + (top[j] - v) * u + (j ? 0 : s * (over ? 2.4 : 2.9) * b.k));
       return { c: b.c, Y, mark };
     });
     {                                                          // a low case keeps its charge under the light, so the red shows on bare shell
@@ -472,7 +486,7 @@ function Stage(canvas, buffer, set) {
     B.forEach((b, i) => {
       const mine = act && act.side === i;
       gl.uniform1f(U.pit, b.pit); gl.uniform1f(U.touch, mine ? S.touch.value : 0); gl.uniform1f(U.slide, mine ? act.slide : -2); gl.uniform1f(U.tap, mine ? act.tap : 0);
-      pour(i, 1); part('bud', 0, b.m, k.slice(0, 3), S.seen[i].value, i === 1); pour(i, 0); part('tip', 1, b.m, k.slice(3, 6), S.seen[i].value, i === 1);
+      pour(i, 1); part('bud', over ? 10 : 0, b.m, k.slice(0, 3), S.seen[i].value, i === 1); pour(i, 0); part('tip', over ? 11 : 1, b.m, k.slice(3, 6), S.seen[i].value, i === 1);
     });
     gl.uniform1f(U.pit, 0);
     pour(2, 1); part('base', 4, C, k.slice(6, 9), seen); pour(2, 0); part('tray', 2, C, k.slice(9, 12), seen);
@@ -537,9 +551,13 @@ function Stage(canvas, buffer, set) {
     front(on) { awake = on; if (on) this.start(); },
     /** Draws one settled frame: used for still pictures and checks. */
     still() { for (const s of springs) s.jump([...s.to]); draw(); return anchors; },
-    /** Puts on the common design, or with nothing the buds' own again. */
-    dress(buffer) { if (buffer) second ??= read(buffer); form = buffer ? second.info : info; Object.assign(mesh, buffer ? second.mesh : first.mesh); this.finish(this.worn ?? 'gray'); S.skin.jump([...S.skin.to]); wake(); },
-    get own() { return form === info; },
+    /** Puts on another design: own, common or phones. The first time it needs the file. */
+    dress(name, buffer) {
+      kits[name] ??= read(buffer); kit = name; form = kits[name].info; Object.assign(mesh, kits[name].mesh); this.finish(this.worn ?? 'gray'); S.skin.jump([...S.skin.to]);
+      if (name === 'phones') for (const s of [...S.buds.flatMap(b => [b.p, b.r]), ...S.out]) s.jump([...s.to]);   // never seen in two halves
+      wake();
+    },
+    get kit() { return kit; },
     finish(name) { this.worn = name; const f = FINISH[form === info ? name : { gray: 'light', black: 'dark' }[name]]; S.skin.set([...f.bud, ...f.tip, ...f.shell, ...f.inner, f.pearl, f.sheen]); wake(); },
     place(o) {
       const put = (t, v) => { if (v.p) t.p.set(v.p); if (v.r) { let q = euler(v.r); const now = t.r.x; if (now.reduce((s, x, i) => s + x * q[i], 0) < 0) q = q.map(x => -x); t.r.set(q); } };
@@ -567,9 +585,9 @@ function Stage(canvas, buffer, set) {
   };
 }
 
-/** Shows the buds' own shape, or the common one for models that have none here. */
-let common = null;
-const dress = async (stage, own) => { if (stage && stage.own !== own) stage.dress(own ? null : await (common ??= fetch('common.bin').then(r => r.arrayBuffer()))); };
+/** Shows the buds' own shape, the common one for models that have none here, or headphones. */
+const kits = {};
+const dress = async (stage, own, over) => { const kit = over ? 'phones' : own ? 'own' : 'common'; if (stage && stage.kit !== kit) stage.dress(kit, kit === 'own' ? null : await (kits[kit] ??= fetch(kit + '.bin').then(r => r.arrayBuffer()))); };
 
 const dot4 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

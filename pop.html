@@ -164,18 +164,20 @@ const SHAPES = [[/bass/i, [.85, .95, .8, .45, .1, -.12, -.18, -.12, -.05, 0], 1]
 const like = name => SHAPES.find(s => s[0].test(name)) ?? [0, FLAT, 0];
 /** A curve of any number of bands, drawn with ten. */
 const ten = g => FLAT.map((_, i) => { const x = i / 9 * (g.length - 1), k = Math.min(Math.floor(x), g.length - 2); return g[k] + (g[k + 1] - g[k]) * (x - k); });
-const nick = () => (state.name ?? "Nord Buds 4 Pro").replace(/^(OnePlus|OPPO) (?!Buds$)/i, "");
+const nick = () => (state.name ?? "Nord Buds 4 Pro").replace(/^(OnePlus|OPPO|realme) (?!Buds$)/i, "");
 /** Buds with a single strength just have noise cancelling on. */
-const plain = () => state.noise === "max" && state.modes?.filter(m => ["low", "mid", "max", "smart"].includes(m)).length === 1;
+const plain = () => state.noise === "max" && state.modes?.filter(m => ["low", "mid", "max", "smart"].includes(m)).length < 2;
 const EYE = -mm(HIGH / 2 - CY), SUNK = -34;
 let state = null, stage = null, finish = "gray";
 
 const other = i => 1 - i, ear = i => state.ears[i + 1], level = k => state.ears[state.neck && k === 1 ? 1 : k + 1].level;      // a neckband has one battery for both
 const lamp = () => { const l = [0, 1, 2].filter(k => !state.ears[k + 1].out && level(k) != null).map(level); return !l.length ? [0, 0, 0] : Math.min(...l) <= LOW ? [1, .015, .008] : [.12, .9, .25]; };
 const free = (x, y, z, r) => ({ out: 1, seen: 1, p: [mm(x), y, z], r });
-const away = i => ({ ...free(i ? 150 : -150, 0, SUNK, [2, i ? -22 : 22, i ? 4 : -4]), seen: 0 });     // under the glaze, and not drawn at all
+const away = i => state.over ? { ...whole(200)[0], p: [mm(-150), 0, SUNK], seen: 0 } : ({ ...free(i ? 150 : -150, 0, SUNK, [2, i ? -22 : 22, i ? 4 : -4]), seen: 0 });     // under the glaze, and not drawn at all
 /** A bud standing at its own end of the card. */
 const stand = (i, x, lean = 0, z = 16) => { const s = i ? -1 : 1; return free(-x * s, 5.4 + lean * -1.5, z, lean ? [14, 34 * s, 20 * s] : [3, 26 * s, -5 * s]); };
+/** A pair of headphones at the left end: two halves in one place. */
+const whole = (w, lean) => Array(2).fill(free(64 - w, -.6, 16, lean ? [16, -30, 13] : [6, -34, 3]));
 /** Both buds, one at each end of a card of this half width. */
 const pair = (w, lean) => [stand(0, w - 60, lean), stand(1, w - 60, lean)];
 const num = k => level(k) == null ? "" : `${level(k)}<small>%</small>`;
@@ -190,7 +192,7 @@ const ruler = document.createElement("canvas").getContext("2d"), wide = (text, w
 const pill = o => ({ ...base(), y: 38, h: 21, r: 21, mini: 1, lines: 0, ink: SEA, buds: [away(0), away(1)], hold: 1500, ...o });
 
 /** Half a card with a bud at each end, wide enough for this model's name. */
-const named = (w, side) => Math.max(w, wide(nick(), 400) * 6 / 13 + side + 3);
+const named = (w, side) => Math.min(304, Math.max(w, wide(nick(), 400) * 6 / 13 + side + 3));
 
 const SCENES = {
   link() {
@@ -259,6 +261,13 @@ const SCENES = {
     beats: on ? [[260, o => { o.trace = 1; }], ...[480, 760, 1040, 1320, 1600].map((ms, k) => [ms, o => { const a = [1, -.75, .5, -.25, 0][k]; o.bend = up.map(v => v * a); o.zoom = 1.02 + .13 * Math.max(a, 0); o.h = o.r = 48 + 7 * Math.max(a, 0); }])] : [[420, o => { o.bend = FLAT; }]] }; },
 };
 
+/** The scene for a moment. Headphones have the left end of the card to themselves, and their one number is on the right. */
+const scene = m => {
+  const o = SCENES[m.kind](m); if (!state.over || o.mini) return o;
+  const w = Math.min(304, Math.max(158, (Math.max(wide(o.title, 600) * 15, wide(o.sub, 400) * 12) / 13 + 118 + (o.a ? 124 : 62)) / 2));
+  return { ...o, w, side: 0, pad: 118, a: "", z: o.a, zoom: .68, buds: whole(w, o.drained || m.kind === "low") };
+};
+
 /* ---------- sound ---------- */
 const CLIPS = {}, load = () => Promise.all("link one gone in out case full low noise-off noise-clear noise-low noise-mid noise-max noise-smart game-on game-off eq-0 eq-1 eq-2 eq-3 space-on space-off bass-on bass-off move talk mic-on mic-off ask kept".split(" ")
   .map(async n => { CLIPS[n] = await (await fetch(`sounds/${n}.opus`)).arrayBuffer(); })).catch(e => console.warn("sounds", e.message));   // up front: reading one takes long enough to hear
@@ -308,7 +317,7 @@ const words = (o, was) => {
 };
 function play(m) {
   timers.forEach(clearTimeout); timers = []; clearTimeout(closing);
-  const o = SCENES[m.kind](m), fresh = !up, was = now; Object.assign(o, { asked: m, kind: m.kind, sideOf: m.side, fresh });
+  const o = scene(m), fresh = !up, was = now; Object.assign(o, { asked: m, kind: m.kind, sideOf: m.side, fresh });
   if (m.app != null && !o.ask && m.kind !== "kept") {                                           // an app rule did it, perhaps several things at once
     const also = (m.also ?? []).map(a => ({ noise: SCENES.noise().full, space: "3D audio", bass: "BassWave" })[a] ?? a);
     if (o.mini) Object.assign(o, { sub: m.app ? `For ${m.app}` : "Back to", title: [o.full ?? o.title, ...also].join(" + ") });
@@ -357,7 +366,7 @@ function leave() {
   at_(860, () => { up = false; box.y.speed = 13; stage.front(false); $("#stage").style.visibility = "hidden"; requestAnimationFrame(() => requestAnimationFrame(() => { if (!up && !due) send("gone " + told); })); });
 }
 /** New numbers for the card that is up: a bud starts charging just after it lands in the case. */
-const refresh = () => { const o = SCENES[now.kind]({ ...now.asked, side: now.sideOf }); now.sub = now.asked.app != null ? now.sub : o.sub; Object.assign(now, { a: o.a, z: o.z }); $("p").textContent = now.sub; $("#a").innerHTML = now.a; $("#z").innerHTML = now.z; apply(now); };
+const refresh = () => { const o = scene({ ...now.asked, side: now.sideOf }); now.sub = now.asked.app != null ? now.sub : o.sub; Object.assign(now, { a: o.a, z: o.z }); $("p").textContent = now.sub; $("#a").innerHTML = now.a; $("#z").innerHTML = now.z; apply(now); };
 /** A new moment: it takes over the card at once if it is about the same thing, otherwise it waits for the last one to be read. */
 function tell(m) {
   if (up && now) {
@@ -374,7 +383,7 @@ const got = m => {
   if (m.finish !== finish) stage.finish(finish = m.finish);
   loud = m.loud;
   if (!m.moments.length && now) refresh();
-  dress(stage, state.own ?? true).catch(e => console.warn(e));
+  dress(stage, state.own ?? true, state.over).catch(e => console.warn(e));
   const go = () => m.moments.forEach(tell);
   if (up) go(); else if (m.moments.length) { due++; requestAnimationFrame(() => requestAnimationFrame(() => { due--; go(); })); }   // a window that has just opened draws late: wait for it, or the words get ahead of the card
 };

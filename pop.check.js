@@ -22,6 +22,12 @@
   }
   for (const name of ['Natural Inspiration', 'Dynaudio Original', 'Thundering Bass']) add('eq other', other, { kind: 'eq', side: 2, name });
   add('eq six', other, { kind: 'eq', side: 2, name: 'Night bus', gains: [4, 2, -1, 1, 3, 2] });
+  // any other maker: headphones with one battery, earbuds without any noise control
+  const any = { ...other, any: true, name: 'boAt Rockerz 550', modes: [], game: null, bass: null, switches: {} }, over = { ...any, over: true, neck: true, ears: { 1: e(100, 1), 2: e(null, 1), 3: e(null) } }, long = { ...over, name: 'Bose QuietComfort Ultra Headphones' };
+  for (const [n, s] of Object.entries({ any, over, long, realme: { ...other, name: 'realme Buds T500 Pro Harry Potter Edition' } })) {
+    for (const kind of ['link', 'gone', 'low', 'full']) add(`${kind} ${n}`, s, { kind, side: 2 });
+    for (const noise of ['off', 'clear', 'adaptive', 'max']) add(`noise ${noise} ${n}`, { ...s, noise }, { kind: 'noise', side: 2 });
+  }
   const cut = [], broke = []; loud = false;
   for (const [n, s, m] of L) {
     state = structuredClone(s); up = false; now = null; $('#words').classList.remove('on');

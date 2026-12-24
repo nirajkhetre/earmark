@@ -138,10 +138,11 @@ internal static class Audio
 
     /// <summary>Asks Windows to connect the buds' sound to this PC, as the Connect button in its Bluetooth settings does.</summary>
     /// <returns>False when they aren't paired with this PC.</returns>
-    public static bool Connect()
+    /// <param name="other">The name of another maker's headphones, or null for any buds this app can control.</param>
+    public static bool Connect(string? other)
     {
         bool found = false;
-        foreach (var d in Endpoints(Both, Any).Where(d => Bt.Ours(Name(d))))
+        foreach (var d in Endpoints(Both, Any).Where(d => other == null ? Bt.Ours(Name(d)) : Name(d).Contains(other, StringComparison.OrdinalIgnoreCase)))
             try
             {
                 Part<IDeviceTopology>(d).GetConnector(0, out var plug);

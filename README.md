@@ -1,10 +1,11 @@
-<a href="https://nirajkhetre.github.io/earmark/"><img src="docs/banner.webp" alt="earmark, an unofficial app that controls OnePlus and OPPO earbuds from Windows: noise control, equalizer, touch and battery" width="100%"></a>
+<a href="https://nirajkhetre.github.io/earmark/"><img src="docs/banner.webp" alt="earmark, an unofficial Windows app for OnePlus, OPPO and realme earbuds, with battery and pop-ups for any other headphones" width="100%"></a>
 
-<h1 align="center">earmark: control OnePlus and OPPO earbuds from Windows</h1>
+<h1 align="center">earmark: control OnePlus, OPPO and realme earbuds from Windows</h1>
 
 <p align="center">
-  <b>A free, open-source HeyMelody alternative for your PC.</b><br>
-  Noise cancelling, equalizer, touch controls, battery and game mode for 81 models, around a live 3D view of your buds.
+  <b>A free, open-source HeyMelody and realme Link alternative for your PC.</b><br>
+  Noise cancelling, equalizer, touch controls, battery and game mode for 128 models, around a live 3D view.<br>
+  Any other headphones get a live battery and the same pop-ups.
 </p>
 
 <p align="center">
@@ -24,7 +25,7 @@
 
 <img src="docs/earmark-window.webp" alt="The earmark window on Windows: switching from noise cancelling to transparency, a bud leaving the ear and going back in, the sound moving from the laptop to a phone, then the ten-band equalizer" width="100%">
 
-HeyMelody, the app that OnePlus and OPPO earbuds use, only runs on phones. On a laptop you can play music through the buds, but you can't change the noise mode, the sound or the touch controls, or see the battery of each bud. earmark does all of that from Windows, over Bluetooth, with no phone and no account.
+HeyMelody and realme Link, the apps for OnePlus, OPPO and realme earbuds, only run on phones. On a laptop you can play music through the buds, but you can't change the noise mode, the sound or the touch controls, or see the battery of each bud. earmark does all of that from Windows, over Bluetooth, with no phone and no account.
 
 ## Supported earbuds
 
@@ -33,8 +34,21 @@ HeyMelody, the app that OnePlus and OPPO earbuds use, only runs on phones. On a 
 | **OnePlus Nord Buds 4 Pro** | Works, with its own 3D model. Tested on one pair, firmware 158.158.105. |
 | **OnePlus:** Buds, Buds 3, 3V, 4, N, V, Z and Z2; Buds Pro, Pro 2, Pro 2R, Pro 3 and Pro 4; Buds Ace, Ace 2 and Ace 3; Buds Clip, Open Buds and Flow Buds; Nord Buds, Nord Buds CE, 2, 2r, 3, 3r, 3 Pro and 4; Bullets Wireless Z2 ANC and Z3 | Built in, not yet tried on a real pair |
 | **OPPO:** Enco X, X2, X3, X3i, X3s and X4; Enco Free, Free2, Free2i, Free3 and Free4; Enco Air, Air Lite, Air2, Air2i, Air2 Pro, Air3, Air3i, Air3s, Air3 Pro, Air4, Air4i, Air4s, Air4 Pro, Air5, Air5s and Air5 Pro; Enco Buds, Buds2, Buds2 Pro, Buds3, Buds3s, Buds3 Pro and Buds3 Pro+; Enco R, R Pro, R2, R3, R3 Pro, R4 and R5; Enco Clip, Clip2, Play, W11, W31, W31 Lite, W51, M31, M33 and O-Free | Built in, not yet tried on a real pair |
+| **realme:** Buds Air, Air 2, Air 2 Neo, Air 3, Air 3 Neo, Air 3S, Air 5, Air 5 Pro, Air6, Air6 Pro, Air7, Air7 Pro, Air8, Air8 Pro, Air Neo and Air Pro; Buds T01, T100, T110, T200, T200 Lite, T200x, T300, T310, T500, T500 Pro and its Harry Potter Edition; Buds N1, N1 Pro, Q2, Q2s and Clip; Buds Wireless 2, 2 Neo, 2S, 3, 3 Neo, 5 ANC, 6, 6 ANC, 6 Neo and Pro; TechLife Buds and TechLife Buds T500 Pro; DIZO GoPods, GoPods D and Wireless | Built in, not yet tried on a real pair |
+| **Any other earbuds or headphones** | Battery and pop-ups only. [What that means](#any-other-headphones) |
 
-OnePlus and OPPO buds share HeyMelody and speak the same family of protocol. earmark knows which modes, sounds and touches each model has and asks the buds what they support, so you only see what yours can do. All models except the Nord Buds 4 Pro share one 3D design. Buds newer than this list are treated like the recent ones. Nobody has confirmed the other models on real hardware yet, so if you have a pair, [tell us how it goes](https://github.com/nirajkhetre/earmark/issues/new).
+OnePlus, OPPO and realme buds speak the same family of protocol. earmark knows which modes, sounds and touches each model has and asks the buds what they support, so you only see what yours can do. Some of the oldest ones only tell their battery. All models except the Nord Buds 4 Pro share one 3D design. Buds newer than this list are treated like the recent ones. Nobody has confirmed the other models on real hardware yet, so if you have a pair, [tell us how it goes](https://github.com/nirajkhetre/earmark/issues/new).
+
+### Any other headphones
+
+<img src="docs/headphones.webp" alt="earmark on Windows with a pair of over-ear headphones: their battery as light that fills both cups" width="100%">
+
+Connect any earbuds or headphones to Windows, whoever made them, and earmark shows what they tell about themselves:
+
+- **Google Fast Pair:** headphones that support it tell the battery of each bud and the case. Some also tell their noise mode, and can ring so you can find them.
+- **Everything else:** many headphones tell Windows one battery level, and earmark shows that.
+
+You get the same window and pop-ups. Noise modes, sounds and touches can't be changed here: each maker has its own protocol for that. earmark sends other makers' headphones two things only: a question about their noise mode, and the ring when you press it.
 
 ## Features
 
@@ -87,33 +101,39 @@ No buds at hand? `earmark.exe --demo` plays every pop-up with made-up ones.
 ## FAQ
 
 **Is there a HeyMelody app for Windows or PC?**
-Not an official one: HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus and OPPO earbuds.
+Not an official one: HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus, OPPO and realme earbuds.
 
 **Will it work with my earbuds?**
-If they are OnePlus or OPPO earbuds that use HeyMelody, they are most likely in the [list above](#supported-earbuds). Only the Nord Buds 4 Pro have been tested on a real pair so far, so on other models something may be missing or have another name.
+OnePlus, OPPO and realme earbuds are most likely in the [list above](#supported-earbuds), and get all the controls they have. Any other earbuds or headphones show their battery, with [the same pop-ups](#any-other-headphones). Only the Nord Buds 4 Pro have been tested on a real pair so far, so on other models something may be missing or have another name.
 
-**How do I change noise cancelling on OnePlus or OPPO earbuds from a laptop?**
+**How do I see the battery of my headphones in Windows?**
+Connect them and open earmark. It shows the level of each bud and the case if the headphones support Google Fast Pair, or else the one level that Windows knows.
+
+**How do I change noise cancelling on OnePlus, OPPO or realme earbuds from a laptop?**
 Open earmark and pick a level, press `Ctrl` + `Alt` + `N`, or set a rule so it changes with the app you're using.
 
 **Do I still need my phone?**
 Not for the settings above. For firmware updates, yes: earmark never sends firmware commands, and they are blocked in the code.
 
 **Earmark can't find my buds.**
-Check that they are connected in Windows. If you renamed them, set the `EARMARK_NAME` environment variable to the new name.
+Check that they are connected in Windows. If you renamed them, earmark only shows their battery: set the `EARMARK_NAME` environment variable to the new name to get the controls back.
 
 **Can I use LHDC or Hi-Res on Windows?**
 No. Windows has no LHDC, so the buds play over AAC.
 
-**Is this made by OnePlus or OPPO?**
-No. It is unofficial and not affiliated with either.
+**Is this made by OnePlus, OPPO or realme?**
+No. It is unofficial and not affiliated with any of them.
 
 ## Known limits
 
 - Find my buds, shooter sound, voice prompt volume, turning two devices on or off, choosing a priority device and disconnecting one are built from the protocol notes and not yet confirmed on real buds.
-- The ring refuses to start while a bud is in an ear.
+- The ring refuses to start while a bud is in an ear. With other makers' headphones earmark can't tell, so take them off first.
 - Touches that act on the PC need earmark running. Without it, those touches do nothing.
 - Someone's talking can't tell voices apart, so your own voice counts too. A ringtone or steady knocking can also set it off, and it can miss speech in a loud room.
-- For models other than the Nord Buds 4 Pro, the names of the sounds come from protocol notes and may differ from HeyMelody.
+- For models other than the Nord Buds 4 Pro, the names of the sounds come from protocol notes and may differ from HeyMelody or realme Link.
+- The part for other makers' headphones was tested by treating the Nord Buds 4 Pro as an unknown pair. No other make has been tried yet, and neither has the ring.
+- Headphones that tell only one level may have it in steps of 10%, and some don't tell any.
+- With two pairs connected at once, earmark shows OnePlus, OPPO and realme buds first.
 - The case light in the model turns red at 20% or less. That is an estimate, because OnePlus doesn't publish the figure.
 
 ## For developers
@@ -124,15 +144,16 @@ No. It is unofficial and not affiliated with either.
 | `earmark --tray` | Starts without opening the window. Start with Windows uses this. |
 | `earmark --demo` | Plays every pop-up with made-up buds. Name some to see only those (`--demo noise game-on`), add `silent` for no sound. |
 | `earmark --try` | Changes each setting on real buds, confirms it, puts it back. You will hear it. |
+| `earmark --listen` | Prints what the connected headphones tell for 20 seconds, and changes nothing. Useful in a bug report. |
 | `earmark --shot out.png` | Saves a picture of the real window and quits |
 
 To work on the look with made-up data, run `python -m http.server` here and open `ui.html` or `pop.html`. `pop.check.js` plays every pop-up in every state and lists text that does not fit.
 
 `dotnet publish -c Release --self-contained` makes the single file on the releases page.
 
-- **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes; it never polls. The window only shows what the buds report, so every change is read back.
+- **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes; it never polls. Other makers' headphones are heard through [Fast Pair's message stream](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream) (service `DF21FE2C-2515-4FDB-8886-F12C4D67927C`), or else through the battery level Windows keeps for hands-free headsets. The window only shows what the buds report, so every change is read back.
 - **Models (`Models.cs`).** One line for each model: its noise modes, sounds, switches and touches.
-- **Window (`ui.html`, `stage.js`).** WebView2 with plain WebGL2 and no library. The 3D model is built from scratch by `model/build.py` (numpy, scipy, scikit-image) into `buds.bin`, and with `common` into `common.bin`, the design the other models share; run it again only to change a shape.
+- **Window (`ui.html`, `stage.js`).** WebView2 with plain WebGL2 and no library. The 3D model is built from scratch by `model/build.py` (numpy, scipy, scikit-image) into `buds.bin`, with `common` into `common.bin`, the design the other models share, and with `phones` into `phones.bin`, the headphones; run it again only to change a shape.
 - **Pop-ups (`Popup.cs`, `pop.html`).** They load when the buds connect, sleep between cards, never take the focus, and stay away while an exclusive full-screen game or a presentation owns the screen.
 - **Sounds (`model/sound.py`).** Composed from scratch with numpy, scipy and ffmpeg into `sounds/`.
 - **Website (`index.html`).** GitHub Pages serves this folder as it is, so the site runs the same `stage.js`, `pop.html` and `ui.html` as the app.
@@ -141,4 +162,4 @@ To work on the look with made-up data, run `python -m http.server` here and open
 
 Written from the protocol notes of [QuickBuds](https://github.com/spizganed/QuickBuds) (GPL-3.0) and [nordbuds](https://github.com/chirag3082/nordbuds) (MIT). No code is copied from either. The download includes .NET and the WebView2 SDK by Microsoft, under [their own licenses](THIRD-PARTY-NOTICES.txt).
 
-earmark is released under the [MIT license](LICENSE). OnePlus, Nord Buds, OPPO, Enco and HeyMelody are trademarks of their owners, named here only to say what the app works with.
+earmark is released under the [MIT license](LICENSE). OnePlus, Nord Buds, OPPO, Enco, HeyMelody, realme, DIZO and Google Fast Pair are trademarks of their owners, named here only to say what the app works with.
