@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>earmark pop-up</title>
+<style>
+:root{--ink:#14171a;--soft:#5b636b;--go:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:transparent;user-select:none;cursor:default}
+body{color:var(--ink);font:400 12px/1.35 "Segoe UI Variable Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;left:0;top:0;width:465px;height:225px;display:block;visibility:hidden}
+#words{position:fixed;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;will-change:transform,opacity;transition:opacity .16s,transform .3s var(--go),filter .2s;opacity:0;transform:translateY(5px) scale(.985);filter:blur(3px)}
+#words.on{opacity:1;transform:none;filter:none;transition:opacity .28s,transform .6s var(--go),filter .3s}
+#text{min-width:0;text-align:center}
+.left #text{text-align:left}.right #text{text-align:right}
+h1{font:600 15px/1.36 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.006em}
+p{color:var(--soft)}
+h1,p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+b{font:600 20px/1 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+b:empty{display:none}
+#a{grid-column:1}#text{grid-column:2}#z{grid-column:3}
+b small{font-size:11px;font-weight:500;color:var(--soft);margin-left:1px;letter-spacing:0}
+b.low{color:#b2321c}
+p:empty{display:none}
+/* the pill: one quiet line, of which only the last word changes */
+#words.mini{display:block}
+#words.mini.on{transition:opacity .22s,transform .45s var(--go),filter .22s,left .42s var(--go)}
+.mini #text{display:flex;align-items:center;gap:5px;height:100%;text-align:left}
+.mini p,.mini h1{font:400 13px/1.4 "Segoe UI Variable Text","Segoe UI",sans-serif;letter-spacing:0;flex:none}
+.mini h1{order:1;display:grid;font-weight:600;flex:0 1 auto;min-width:0}
+i{font-style:normal;grid-area:1/1;overflow:hidden;text-overflow:ellipsis}
+/* game mode: cut from other cloth */
+.game #text{display:grid;justify-items:center;grid-template-rows:auto 13px auto}
+.game h1{font:600 14px/1.25 Bahnschrift,"Segoe UI Variable Display",sans-serif;letter-spacing:.17em;text-transform:uppercase;margin-right:-.17em;transition:color .35s,transform .6s var(--go);overflow:visible}
+.game p{grid-row:3;font-size:11px;transition:color .35s,transform .6s var(--go)}
+.game:not(.lit) h1{transform:translateY(6.5px)}.game:not(.lit) h1:has(+p:not(:empty)){transform:translateY(4px)}.game:not(.lit) p{transform:translateY(-4px)}  /* the lights are gone: close the gap */
+em{font-style:normal;margin-left:.45em;transition:color .35s,text-shadow .35s}
+.lit h1{color:#f3f8fa}.lit p{color:#93a2ab}.lit em{color:#7be9ff;text-shadow:0 0 10px #22c8f0b0}.dim em{color:#93a2ab;text-shadow:none}
+@media (prefers-reduced-motion:reduce){#words{transition-duration:.01s!important;transform:none;filter:none}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="words" role="status" aria-live="polite"><b id="a"></b><div id="text"><h1></h1><p></p></div><b id="z"></b></div>
+<script src="stage.js"></script>
+<script>
+'use strict';
+/* The pop-up: a drop of porcelain falls from the top edge of the screen, opens into a card, and the buds act out what just happened.
+   Left things happen on the left of the card, right things on the right. Lengths are units here (three quarters of a CSS pixel), millimetres in the stage. */
+const $ = s => document.querySelector(s), host = window.chrome?.webview, send = m => host?.postMessage(m);
+let told = 0;      // the number of the last message, so the app knows which moment an answer is about
+const calmly = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const K = .75, CX = 310, CY = 74, HIGH = 300, MM = HIGH / (2 * 245 * Math.tan(12 * RAD)), mm = px => px / MM;   // the card's middle, and units per millimetre
+
+const CARD = `#version 300 es
+precision highp float;
+in vec2 q; out vec4 c;
+uniform vec2 px; uniform float trace, dark, cut, mini, amp, t, dpr, noise, hush, lines, rad, neck, hang, glass, rings, race, lap; uniform vec2 calm; uniform vec4 box; uniform float bend[10];
+uniform vec4 under[3]; uniform vec4 ripple[2]; uniform vec3 ink, spark, bar;
+${LIGHT}
+float shape(vec2 p) {                      // the drop: a soft-cornered card that melts into the top edge of the screen
+  vec2 e = abs(p - box.xy) - box.zw + rad, m = max(e, 0.);
+  float b = pow(pow(m.x, 2.15) + pow(m.y, 2.15), 1. / 2.15) + min(max(e.x, e.y), 0.) - rad, top = p.y + 2. + hang * 400.;
+  e -= rad; b = max(b, (e.x + e.y + min(cut, box.w * .55)) * .7071);      // game mode cuts the corners off
+  float k = max(neck, .01), h = max(k - abs(b - top), 0.) / k;
+  return min(b, top) - h * h * k * .25;
+}
+float wob(vec2 p) { return sin(p.x * 3.1 + t * 1.1 + p.y * 2.3) * .42 + sin(p.x * 7.3 - t * 1.7 + p.y * 5.1) * .27 + sin(p.x * 15.7 + t * 2.6 - p.y * 9.) * .16; }
+float curve(float x) { x = clamp(x, 0., 1.) * 9.; int i = int(min(x, 8.)); float f = x - float(i); f = f * f * (3. - 2. * f); return mix(bend[i], bend[i + 1], f); }
+void main() {
+  vec2 p = vec2(q.x * .5 + .5, .5 - q.y * .5) * px / dpr;
+  float d = shape(p); if (d > 64.) { c = vec4(0.); return; }      // most of the strip is empty
+  vec2 g = vec2(shape(p + vec2(.5, 0)) - shape(p - vec2(.5, 0)), shape(p + vec2(0, .5)) - shape(p - vec2(0, .5)));
+  float in_ = smoothstep(.55, -.55, d * dpr), r = length((p - box.xy) / vec2(box.z, box.w));
+  // its shadow on whatever is behind
+  float near = mix(1., .55, mini), s1 = max(shape(p - vec2(0., 11. * near)), 0.) / near, s2 = max(shape(p - vec2(0., 2.)), 0.);
+  float shade = (mix(.26, .20, mini) * exp(-s1 * s1 / 520.) + .13 * exp(-s2 * s2 / 10.)) * smoothstep(0., .6, hang);
+  // glazed porcelain: flat in the middle, rolling off at the rim
+  float roll = clamp(1. + d / min(15., box.w * .8), 0., 1.), k = roll * roll * roll * .94;
+  vec3 N = normalize(vec3(vec2(g.x, -g.y) * k, sqrt(max(1. - k * k, .03)))), v = normalize(vec3((box.xy - p) * vec2(1., -1.) / 520., 1.));
+  vec3 al = mix(vec3(.955, .96, .966), vec3(.90, .908, .918), smoothstep(-1., 1., (p.y - box.y) / box.w));   // a slow fall of light from top to bottom
+  float flood = 0., keep = 0.; vec3 glow = vec3(0.);
+  if (dark > .003) {                       // game mode: ink floods the porcelain from the middle, and leaves black glass
+    float f = dark * 1.4 - .1 - length((p - box.xy) / vec2(box.z, box.z * .6)); flood = max(smoothstep(0., .09, f), smoothstep(.96, 1., dark));
+    al = mix(al, vec3(.0035, .0042, .0055), flood); glow += vec3(.07, .08, .09) * flood * smoothstep(.15, -1., (p.y - box.y) / box.w) + spark * exp(-f * f / .004) * smoothstep(1., .85, dark) * 1.1;
+  }
+  float s = 1.; for (int i = 0; i < 3; i++) { vec2 e = (p - under[i].xy) / (under[i].z * vec2(1., 1.1)); s *= 1. - under[i].w * exp(-dot(e, e) * 1.5); glow += vec3(.01, .11, .15) * under[i].w * exp(-dot(e, e) * 1.1) * flood; }
+  float push = 0.; for (int i = 0; i < 2; i++) { vec2 w = p - ripple[i].xy; float l = length(w), a = (l - ripple[i].z) / 15.; push += ripple[i].w * exp(-a * a) * sin(a * 2.2) * w.y / (l + 6.); al *= 1. + ripple[i].w * .07 * exp(-a * a); }
+  if (lines > .003) {                      // the same lines of noise as in the window
+    vec2 u = (p - box.xy) / 78.; float l = length((p - calm) / vec2(1.25, 1.)) / 78., quiet = mix(1., smoothstep(hush * .55, hush * 1.25 + .02, l), smoothstep(0., .15, hush)), amp = noise * mix(.02, 1., quiet);
+    float along = (p.x - box.x + box.z) / (2. * box.z), y = mix(u.y, l * .9 - t * .22, rings) + wob(u) * .085 * amp * (1. - rings * .6) + push * .16;
+    float f = abs(fract(y * 7.) - .5) / 7., e = fwidth(y) * .6, L = smoothstep(e * 1.9, e * .5, f) * lines * mix(.20, .62, max(quiet * min(noise, 1.), max(rings, race)));
+    float row = floor(y * 7.), dash = fract(along * 1.3 * sign(along - .5) - t * 2.1 + fract(sin(row * 91.7) * 43.)); L *= mix(1., smoothstep(.55, .95, dash) * 1.9, race);
+    al = mix(al, mix(ink, spark, race * .75), clamp(L, 0., 1.) * smoothstep(-1., -15., d) * mix(1., .34, smoothstep(1., .55, abs(p.x - box.x) / (box.z * .62)) * smoothstep(1., .5, abs(p.y - box.y) / 34.)));
+  }
+  if (mini > .003) {                       // the pill's one mark: how much noise gets in, or the equalizer's curve
+    vec2 g = (p - vec2(box.x - box.z + 31., box.y)) / vec2(17., 8.); float o = smoothstep(1., .55, abs(g.x));
+    float y = g.y - mix((sin(g.x * 5.6 + t * 4.3) * .58 + sin(g.x * 10.7 - t * 6.1) * .34 + sin(g.x * 17.9 + t * 8.) * .18) * amp * o, -curve(g.x * .5 + .5) * .9, trace);
+    keep = mini * smoothstep(1., .8, abs(g.x)) * smoothstep(1.9, .7, abs(y) / max(fwidth(y), 1e-4)); al = mix(al, ink, keep);
+  }
+  if (trace > .003 && mini < .5) {         // BassWave: a line from bud to bud, under the words
+    float x = (p.x - box.x) / (box.z - 104.) * .5 + .5, y = p.y - box.y - 24. + curve(x) * 12., o = smoothstep(-.02, .05, x) * smoothstep(1.02, .95, x) * smoothstep(0., .03, trace * 1.06 - x), e = fwidth(y);
+    al = mix(al, mix(spark, ink, .35), o * smoothstep(1.3 + e * .5, 1.3 - e * .5, abs(y))); al = mix(al, spark, o * .20 * smoothstep(0., 1., y) * exp(-max(y, 0.) / 9.));
+  }
+  float nv = clamp(dot(N, v), 0., 1.), fr = pow(1. - nv, 5.); vec3 R = reflect(-v, N);
+  vec3 col = studio(N, 1.) * al * 1.16 * s * mix(.90, 1., smoothstep(.1, .8, nv)) + studio(R, .30) * (mix(.04, .012, flood) + .34 * fr) * mix(s, 1., .5);
+  col = col * (1. + col * .10) / (1. + col * .36);
+  float alpha = in_;
+  if (glass > .003) {                      // Transparency: the card itself turns to clear glass
+    float words = smoothstep(1.25, .40, length((p - box.xy) / vec2(box.z * .76, 90.))), clear = glass * mix(mix(1., .10, words), .12 + .5 * smoothstep(.2, 1., (p.y - box.y) / box.w), mini) * (1. - keep);
+    vec3 spec = studio(R, .10); float shine = clamp(dot(spec, vec3(.33)) * (.05 + .75 * fr + .30 * k * k), 0., 1.);
+    alpha *= mix(1., clamp(.20 + .45 * k * k * k + shine * .6, 0., 1.), clear); col = mix(col, vec3(.93, .97, 1.) * (.72 + .5 * shine) + pow(k, 6.) * .25, clear * .75);
+  }
+  if (flood > .003) {                      // shift lights: they fire outwards from the middle
+    vec2 b = p - vec2(box.x, box.y + bar.x); float x = (abs(b.x) + b.y * .55 - 1.6) / 8.4, i = floor(x), e = max((abs(fract(x) - .5) - .33) * 8.4, abs(b.y) - 2.7);
+    if (i >= 0. && i < 8.) { float on = clamp(bar.y * 8.4 - i, 0., 1.); vec3 hue = mix(vec3(.24, .86, 1.), vec3(1.), max(bar.z, smoothstep(5., 7., i) * .65));
+      glow += (mix(vec3(.10, .12, .135), hue, on) * smoothstep(.5, -.5, e * dpr) + hue * on * (.20 + .35 * bar.z) * exp(-max(e, 0.) / 3.2)) * flood; }
+  }
+  vec3 lit = pow(max(col, 0.), vec3(1. / 2.2)) + glow;
+  float a0 = shade * (1. - in_) * mix(1., .55, glass);
+  c = vec4(lit * alpha, alpha + a0);
+  if (race > .003) {                       // game mode: a spark races around the rim
+    vec2 w = (p - box.xy) / box.zw; float a = 1. - fract(atan(w.y, w.x) / 6.2832 - lap), a2 = fract(a + .5), tail = exp(-a * 7.) * smoothstep(0., .035, a) + exp(-a2 * 7.) * smoothstep(0., .035, a2);
+    float rim = exp(-pow(d + 1.6, 2.) / 5.) + .28 * exp(-abs(d) / 7.); c.rgb += spark * pow(tail, 1.4) * rim * race * 1.2; c.a = max(c.a, clamp(tail * rim * race * .5, 0., 1.));
+  }
+}`;
+
+/* ---------- the card's own springs ---------- */
+const box = { x: new Spring(CX, 11), y: new Spring(-24, 13), w: new Spring(15, 15), h: new Spring(15, 14), r: new Spring(15, 12), neck: new Spring(40, 9), hang: new Spring(0, 14),
+  glass: new Spring(0, 6), rings: new Spring(0, 5), trace: new Spring(0, 5), dark: new Spring(0, 7), cut: new Spring(0, 17), lights: new Spring(0, 9), flash: new Spring(0, 12), ly: new Spring(11, 14), mini: new Spring(0, 14), amp: new Spring(1, 7), race: new Spring(0, 7), bend: new Spring(Array(10).fill(0), 6), spark: new Spring([.02, .55, .78], 6) };
+let lap = 0, lastT = 0;
+const KEYS = ["glass", "rings", "race", "trace", "dark", "cut", "lights", "flash", "ly", "mini", "amp"];
+const set = {
+  frag: CARD, springs: Object.values(box),
+  crop: () => [box.x.value, box.y.value, box.w.value, box.h.value, box.r.value].map(v => v * K),
+  feed(gl, U, s) {
+    const f = (n, v) => gl.uniform1f(U[n], v), d = gl.drawingBufferWidth / gl.canvas.clientWidth * K, seen = c => s.onScreen(c).map(v => v / K);
+    lap += (s.time - lastT) * .62; lastT = s.time;
+    f("dpr", d); f("rad", Math.min(box.r.value, box.h.value, box.w.value)); f("neck", box.neck.value); f("hang", box.hang.value); f("lap", lap); for (const k of ["glass", "rings", "race", "trace", "dark", "cut", "mini"]) f(k, box[k].value);
+    f("amp", box.amp.value * (now?.live ? .62 + .38 * Math.sin(s.time * 2.4) : 1)); gl.uniform3f(U.bar, box.ly.value, box.lights.value, box.flash.value);
+    gl.uniform4f(U.box, box.x.value, box.y.value, box.w.value, box.h.value); gl.uniform1fv(U.bend, box.bend.value); gl.uniform3fv(U.spark, box.spark.value);
+    const shadow = (c, r, lift, k) => { const [x, y] = seen(c), z = clamp(c[2] / 14, 0, 1.4); return [x + z * 3, y + 4 + z * 9, r * (1 + z * .25), k * clamp((c[2] + lift) / 9)]; };
+    const k = stage.S.zoom.value, n = stage.S.size.value;
+    gl.uniform4fv(U.under, [...s.buds.flatMap(b => shadow([b.c[0], b.c[1] - 5 * b.k, b.c[2]], 36 * k, 4, .46 * (1 - b.pit))), ...shadow(s.case, 82 * n, -8, .5)]);
+    gl.uniform4fv(U.ripple, s.buds.flatMap((b, i) => { const [x, y] = seen(b.c), t = s.ripples[i]; return [x, y, 18 + t * 330, 1.5 * Math.exp(-t * 2.4) * clamp(t * 14)]; }));
+    gl.uniform2fv(U.calm, stage.S.calm.value);
+  },
+};
+
+/* ---------- what each moment looks like ---------- */
+const NOISE = { off: ["Noise control off", "You hear the room as it is", 1.1, 0], clear: ["Transparency", "The room comes in", .7, 0], low: ["Low noise cancelling", "Takes the edge off", 1, .75], mid: ["Medium noise cancelling", "For cafés and offices", 1, 1.6], max: ["Max noise cancelling", "For streets, trains and planes", 1, 6], smart: ["Smart noise cancelling", "Follows the noise around you", 1, 1.6] };
+const LOW = 20, SEA = [.07, .50, .63], EMBER = [.90, .085, .018], WHO = ["Left", "Right"], FLAT = Array(10).fill(0);
+const SHAPES = { Balanced: FLAT, Bass: [.85, .95, .8, .45, .1, -.12, -.18, -.12, -.05, 0], Serenade: [-.2, -.15, 0, .3, .7, .95, .9, .55, .2, 0] };
+const EYE = -mm(HIGH / 2 - CY), SUNK = -34;
+let state = null, stage = null, finish = "gray";
+
+const other = i => 1 - i, ear = i => state.ears[i + 1], level = k => state.ears[k + 1].level;
+const lamp = () => { const l = [0, 1, 2].filter(k => !state.ears[k + 1].out && level(k) != null).map(level); return !l.length ? [0, 0, 0] : Math.min(...l) <= LOW ? [1, .015, .008] : [.12, .9, .25]; };
+const free = (x, y, z, r) => ({ out: 1, seen: 1, p: [mm(x), y, z], r });
+const away = i => ({ ...free(i ? 150 : -150, 0, SUNK, [2, i ? -22 : 22, i ? 4 : -4]), seen: 0 });     // under the glaze, and not drawn at all
+/** A bud standing at its own end of the card. */
+const stand = (i, x, lean = 0, z = 16) => { const s = i ? -1 : 1; return free(-x * s, 5.4 + lean * -1.5, z, lean ? [14, 34 * s, 20 * s] : [3, 26 * s, -5 * s]); };
+/** Both buds, one at each end of a card of this half width. */
+const pair = (w, lean) => [stand(0, w - 60, lean), stand(1, w - 60, lean)];
+const num = k => level(k) == null ? "" : `${level(k)}<small>%</small>`;
+const base = () => ({ y: CY, w: 200, h: 42, r: 42, side: 2, zoom: 1.02, lines: 1, noise: .9, hush: 0, calm: [CX, CY], bend: FLAT, glass: 0, rings: 0, race: 0, trace: 0, dark: 0, cut: 0, lights: 0, flash: 0, ly: 11, mini: 0, amp: 0, lift: 0, ink: [.16, .24, .30], led: [0, 0, 0],
+  buds: pair(200), case: { p: [0, -4, SUNK - 24], r: [10, 0, 0], size: .5, lid: 0, seen: 0 }, ears: [{ up: 0 }, { up: 0 }], a: "", z: "", hold: 2500, beats: [] });
+const quiet = () => { const n = NOISE[state.noise === "smart" ? state.smartLevel ?? "mid" : state.noise] ?? NOISE.off; return { noise: n[2], hush: n[3] }; };
+/** One bud, or the case, at one end; words and its number beside it. */
+const single = (i, o) => ({ ...base(), w: 180, side: i, buds: [away(0), away(1)], calm: [CX + (i ? 1 : -1) * 120, CY], [i ? "a" : "z"]: num(i), ...o });
+
+/** The smallest thing that can be said: a mark and a few words. For what people change often, so it never gets in the way. */
+const ruler = document.createElement("canvas").getContext("2d"), wide = (text, weight) => { ruler.font = `${weight} 13px "Segoe UI Variable Text","Segoe UI"`; return ruler.measureText(text).width / K; };
+const pill = o => ({ ...base(), y: 38, h: 21, r: 21, mini: 1, lines: 0, ink: SEA, buds: [away(0), away(1)], hold: 1500, ...o });
+
+const SCENES = {
+  link() {
+    const out = [ear(0).out, ear(1).out], q = quiet();
+    if (out[0] === out[1] && out[0]) return { ...base(), ...q, w: 243, title: "Connected", sub: "Nord Buds 4 Pro", a: num(0), z: num(1), buds: pair(243), hold: 3200, sound: ["link"], beats: [[520, () => stage.ripple(0)], [660, () => stage.ripple(1)]] };
+    if (!out[0] && !out[1]) return { ...SCENES.case({ side: 2 }), title: "Connected", sub: "Both buds are in the case", sound: ["link"] };
+    const i = out[0] ? 0 : 1;
+    return single(i, { ...q, w: 204, title: `Only the ${WHO[i].toLowerCase()} bud`, sub: `${WHO[other(i)]} is in the case`, buds: [0, 1].map(k => k === i ? stand(k, 144) : away(k)), hold: 3200, sound: ["one", i], beats: [[560, () => stage.ripple(i)]] });
+  },
+  gone: () => ({ ...base(), w: 188, title: "Disconnected", sub: "Nord Buds 4 Pro", noise: .25, buds: pair(188, 1), drained: true, sound: ["gone"], hold: 2100, beats: [[900, o => { o.buds = [away(0), away(1)]; o.w = 104; }]] }),
+  in({ side }) {
+    const both = side === 2, who = both ? [0, 1] : [side], q = quiet(), n = NOISE[state.noise], w = 196 + ({ mid: 15, smart: 7 }[state.noise] ?? 0);
+    const o = both ? { ...base(), w: 226, buds: [away(0), away(1)] } : single(side, { w }), x = both ? 168 : w - 60;
+    who.forEach(i => { o.ears[i] = { up: 1, p: [mm(i ? x : -x), -1, 0], r: [0, i ? 10 : -10, 0] }; o.buds[i] = { out: 1, seen: 1, fit: "near" }; });
+    return { ...o, h: 56, r: 56, zoom: .58, title: both ? "Both buds in" : `${WHO[side]} bud in`, sub: n[0], noise: 1.25, hush: 0, a: both ? "" : o.a, z: both ? "" : o.z, hold: 2700, sound: ["in", both ? null : side],
+      beats: who.flatMap((i, k) => [[430 + k * 130, o => o.buds[i].fit = "in"], [800 + k * 130, o => { Object.assign(o, q); stage.ripple(i); }]]) };
+  },
+  out({ side }) {
+    const both = side === 2, who = both ? [0, 1] : [side], o = both ? { ...base(), w: 218, buds: [away(0), away(1)] } : single(side, { w: 186 }), x = both ? 160 : 126;
+    who.forEach(i => { o.ears[i] = { up: 1, p: [mm(i ? x : -x), -1, 0], r: [0, i ? 10 : -10, 0] }; o.buds[i] = { out: 1, seen: 1, fit: "in" }; });
+    return { ...o, h: 56, r: 56, zoom: .58, title: both ? "Both buds out" : `${WHO[side]} bud out`, sub: !both && ear(other(side)).worn ? `${WHO[other(side)]} is still in` : state.switches[4] ? "Your music pauses" : "Ready when you are", ...quiet(), hold: 2300, sound: ["out", both ? null : side],
+      beats: who.flatMap((i, k) => [[560 + k * 110, o => { o.buds[i].fit = "near"; o.noise = 1.3; o.hush = 0; }], [1050 + k * 110, o => { o.ears[i] = { ...o.ears[i], up: 0 }; o.buds[i] = stand(i, both ? 158 : 126, 1); o.zoom = 1.02; o.h = o.r = 42; }]]) };
+  },
+  case({ side }) {
+    const both = side === 2, i = both ? 0 : side, s = i ? 1 : -1, seat = { out: 0, seen: 1, p: [0, 0, 0], r: [0, 0, 0] }, c = lid => ({ p: [mm(s * 122), -4, 28], r: [13, -12 * s, 0], size: .58, lid, seen: 1 });
+    const all = !ear(0).out && !ear(1).out;
+    const o = { ...base(), w: 200, side: i, pad: 130, lines: .55, noise: .3, title: both || all ? "Both in the case" : `${WHO[side]} in the case`, sub: all ? (level(2) != null ? `Charging, case ${level(2)}%` : "Charging") : both ? "Charging" : `Charging, ${WHO[other(side)].toLowerCase()} is out`,
+      [i ? "a" : "z"]: both ? "" : num(side), case: c(.96), buds: [away(0), away(1)], hold: 2900, sound: ["case", side === 2 ? null : side], flow: true };
+    for (const k of both ? [0, 1] : [side]) o.buds[k] = free(s * 122 + (k ? 27 : -27), 13, 28, [10, k ? -20 : 20, k ? 8 : -8]);
+    if (!both && all) o.buds[other(side)] = seat;
+    o.beats = [[380, o => { for (const k of both ? [0, 1] : [side]) o.buds[k] = seat; }], [980, o => { o.case = { ...c(0) }; }], [1380, o => { o.led = lamp(); }]];
+    return o;
+  },
+  full({ side }) {
+    if (side === 3) return { ...SCENES.case({ side: 2 }), buds: [0, 1].map(() => ({ out: 0, seen: 1, p: [0, 0, 0], r: [0, 0, 0] })), w: 194, case: { p: [mm(-118), -3, 28], r: [13, 12, 0], size: .58, lid: 0, seen: 1 }, led: [.12, .9, .25], beats: [], title: "Case is full", sub: "Ready for the road", z: num(2), sound: ["full"], pour: [0, 1, 2] };
+    const both = side === 2, o = both ? { ...base(), w: 188, buds: pair(188) } : single(side, { buds: [0, 1].map(k => k === side ? stand(k, 120) : away(k)) });
+    return { ...o, lines: .4, noise: .15, title: "Fully charged", sub: both ? "Both buds" : `${WHO[side]} bud`, a: "", z: "", pour: [0, 1, 2], flow: true, hold: 2900, sound: ["full"], beats: [[1250, () => { stage.ripple(both ? 0 : side); if (both) stage.ripple(1); }]] };
+  },
+  low({ side }) {
+    if (side === 3) return { ...SCENES.full({ side: 3 }), title: "Case is low", sub: "Plug it in soon", led: [1, .015, .008], pour: null, sound: ["low"], hold: 4200 };
+    const both = side === 2, o = both ? { ...base(), w: 238, buds: pair(238, 1), a: num(0), z: num(1) } : single(side, { w: 196, buds: [0, 1].map(k => k === side ? stand(k, 136, 1) : away(k)) });
+    return { ...o, lines: .6, noise: .3, title: both ? "Buds are low" : `${WHO[side]} bud is low`, sub: both ? "Time to charge" : "Rest it in the case", sound: ["low"], hold: 4200 };
+  },
+  noise() {
+    const m = state.noise, name = { off: "Off", clear: "Transparency", low: "Low", mid: "Medium", max: "Max", smart: "Smart" }[m];
+    return pill({ sub: m === "clear" ? "" : "Noise cancelling", title: name, full: m === "clear" ? name : m === "off" ? "Noise cancelling off" : name + " noise cancelling", amp: { off: 1, clear: .85, low: .5, mid: .27, max: .02, smart: .7 }[m], live: m === "smart",
+      ink: m === "off" ? [.27, .30, .33] : SEA, rank: { off: 0, clear: 0, low: 1, mid: 2, max: 3, smart: 4 }[m], sound: ["noise-" + m], beats: m === "clear" ? [[60, o => { o.glass = 1; }]] : [] });
+  },
+  eq({ name, gains }) { const g = gains ? gains.map(v => v / 7) : SHAPES[name] ?? FLAT; return pill({ sub: "Equalizer", title: name, trace: 1, bend: up ? g : FLAT, rank: 0, sound: ["eq-" + ({ Balanced: 0, Bass: 1, Serenade: 2 }[name] ?? 3)], hold: 1700, beats: [[160, o => { o.bend = g; }]] }); },
+  game() {
+    const on = state.switches[40], w = on ? 194 : 208, close = [0, 1].map(i => { const b = stand(i, w - 56, 0, 24), s = i ? -1 : 1; b.r = [-6, 52 * s, 10 * s]; return b; });
+    const cold = { ...base(), w, h: 38, r: 38, lines: 0, noise: 0, buds: pair(w), title: "Game mode", sub: "", tail: "on", game: 1, sound: [on ? "game-on" : "game-off"], hold: 2500 }, hot = { r: 5, cut: 21, dark: 1, ink: [.012, .03, .04], buds: close };
+    return on ? { ...cold, wait: 330, lit: 1, beats: [[130, o => Object.assign(o, hot, { lines: .5, race: 1 })], [290, o => { o.lights = 1; }], [600, o => { o.flash = 1; }], [760, o => { o.flash = 0; }], [1300, o => { o.race = .3; }]] }
+      : { ...cold, ...hot, lines: .5, race: .3, lights: 1, lit: 1, beats: [[260, o => { o.lights = 0; o.race = 0; $("em").textContent = "off"; $("#words").classList.add("dim"); }], [620, o => { Object.assign(o, { r: 38, cut: 0, dark: 0, lines: 0, ink: cold.ink, buds: pair(w) }); }], [800, () => $("#words").classList.remove("lit", "dim")]] };
+  },
+  space() { const on = state.switches[27]; return { ...base(), w: 204, title: on ? "3D audio on" : "3D audio off", sub: on ? "Sound from all around" : "Back to plain stereo", noise: .2, rings: on ? 0 : 1, buds: pair(204), sound: [on ? "space-on" : "space-off"], hold: 2600, beats: [[300, o => { o.rings = on ? 1 : 0; if (on) stage.S.turn.x[0] = -360; }]] }; },
+  bass() { const on = state.switches[29], up = [0, .4, .95, 1.4, 1.6, 1.4, .95, .4, .1, 0]; return { ...base(), w: 190, h: 48, r: 48, lift: 11, title: on ? "BassWave on" : "BassWave off", sub: on ? `Level ${state.bass > 0 ? "+" : state.bass < 0 ? "−" : ""}${Math.abs(state.bass)}` : "Bass as recorded", noise: .1, lines: .45, trace: on ? 0 : 1, bend: on ? FLAT : up, buds: pair(190), sound: [on ? "bass-on" : "bass-off"], hold: 2400,
+    beats: on ? [[260, o => { o.trace = 1; }], ...[480, 760, 1040, 1320, 1600].map((ms, k) => [ms, o => { const a = [1, -.75, .5, -.25, 0][k]; o.bend = up.map(v => v * a); o.zoom = 1.02 + .13 * Math.max(a, 0); o.h = o.r = 48 + 7 * Math.max(a, 0); }])] : [[420, o => { o.bend = FLAT; }]] }; },
+};
+
+/* ---------- sound ---------- */
+const CLIPS = {}, load = () => Promise.all("link one gone in out case full low noise-off noise-clear noise-low noise-mid noise-max noise-smart game-on game-off eq-0 eq-1 eq-2 eq-3 space-on space-off bass-on bass-off".split(" ")
+  .map(async n => { CLIPS[n] = await (await fetch(`sounds/${n}.opus`)).arrayBuffer(); })).catch(e => console.warn("sounds", e.message));   // up front: reading one takes long enough to hear
+let audio = null, loud = true, playing = 0, voice = null;
+const sound = async (fresh, name, side) => {
+  if (!loud || !CLIPS[name]) return;
+  try {
+    audio ??= new AudioContext(); if (audio.state !== "running") await audio.resume();
+    const buffer = await audio.decodeAudioData(CLIPS[name].slice());
+    voice?.gain.setTargetAtTime(0, audio.currentTime, .05); voice = new GainNode(audio);     // the last one bows out, so quick changes don't pile up
+    const s = new AudioBufferSourceNode(audio, { buffer }); s.connect(new StereoPannerNode(audio, { pan: side == null ? 0 : side ? .55 : -.55 })).connect(voice).connect(audio.destination);
+    playing++; s.onended = () => { if (!--playing) audio.suspend(); };                    // an open audio stream would keep the PC and the buds awake
+    if (!fresh) { voice.gain.setValueAtTime(0, audio.currentTime); voice.gain.linearRampToValueAtTime(1, audio.currentTime + .02); }
+    s.start(0, fresh ? 0 : .22);
+  } catch (e) { console.warn(name, e.message); }
+};
+
+/* ---------- the show ---------- */
+let now = null, up = false, timers = [], bye = 0, over = false, queue = [], since = 0, closing = 0, due = 0;
+const at_ = (ms, fn) => timers.push(setTimeout(fn, calmly ? ms * .3 : ms));
+const apply = o => {
+  for (const k of KEYS) box[k].set(o[k]);
+  box.bend.set(o.bend);
+  box.w.set(o.w); box.h.set(o.h); box.r.set(Math.min(o.r, o.h));
+  const charge = [0, 1, 2].map(k => { const l = o.pour?.includes(k) && !o.filled ? .05 : level(k) == null ? 0 : level(k) / 100; return { level: o.drained ? 0 : l, juice: o.drained || level(k) == null ? 0 : 1, flow: o.flow || state.ears[k + 1].charging, tint: level(k) != null && level(k) <= LOW ? EMBER : SEA }; });
+  stage.place({ eye: [0, EYE, 245], look: [0, EYE, 0], float: calmly ? 0 : 1, floor: -900, charge, ...o });
+};
+/** The new word pushes the old one out: upwards for more, downwards for less. */
+const roll = (o, was) => {
+  const h = $("h1"), old = h.lastElementChild, dir = was?.mini && o.rank < was.rank ? -1 : 1, ease = { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" };
+  if (old?.textContent === o.title) return;
+  const i = document.createElement("i"); i.textContent = o.title;
+  if (!old || !was?.mini || calmly) return h.replaceChildren(i);
+  h.replaceChildren(old, i); old.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${-90 * dir}%)`, opacity: 0 }], ease).onfinish = () => old.remove(); i.animate([{ transform: `translateY(${90 * dir}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], ease);
+};
+const words = (o, was) => {
+  const w = $("#words"), shown = w.classList.contains("on"), spot = (x, wide) => Object.assign(w.style, { left: x * K + "px", width: wide * K + "px", top: (o.y - o.h - o.lift) * K + "px", height: 2 * o.h * K + "px" });
+  if (o.mini && was?.mini && shown) { $("p").textContent = o.sub; roll(o, was); return void spot(CX - o.w + 56, 2 * o.w - 74); }
+  w.classList.remove("on");
+  at_(shown ? 130 : 0, () => {                                   // let the old words go first, if there are any
+    w.className = [["left", "right", ""][o.side], o.mini && "mini", o.game && "game", o.lit && "lit"].filter(Boolean).join(" "); const pad = o.side === 2 ? (o.a || o.z ? 108 : 98) : 28, near = o.pad ?? 124;
+    o.mini ? spot(CX - o.w + 56, 2 * o.w - 74) : spot(CX - o.w + (o.side === 0 ? near : pad), 2 * o.w - (o.side === 2 ? 2 * pad : near + pad));
+    if (o.mini) roll(o); else { $("h1").textContent = o.title; if (o.tail) $("h1").append(Object.assign(document.createElement("em"), { textContent: o.tail })); }
+    $("p").textContent = o.sub; $("#a").innerHTML = o.a; $("#z").innerHTML = o.z; for (const b of ["#a", "#z"]) $(b).classList.toggle("low", parseInt($(b).textContent) <= LOW);
+    void w.offsetWidth; at_((o.wait ?? 0) + (o.fresh ? (o.mini ? 340 : 330) : 20), () => w.classList.add("on"));
+  });
+};
+function play(m) {
+  timers.forEach(clearTimeout); timers = []; clearTimeout(closing);
+  const o = SCENES[m.kind](m), fresh = !up, was = now; Object.assign(o, { asked: m, kind: m.kind, sideOf: m.side, fresh });
+  if (m.app != null) {                                           // an app rule did it, perhaps several things at once
+    const also = (m.also ?? []).map(a => ({ noise: SCENES.noise().full, space: "3D audio", bass: "BassWave" })[a] ?? a);
+    if (o.mini) Object.assign(o, { sub: m.app ? `For ${m.app}` : "Back to", title: [o.full ?? o.title, ...also].join(" + ") });
+    else {
+      const why = m.app ? `For ${m.app}` : "Back to your settings", all = why + (!m.app || !also.length ? "" : also.length > 1 ? `, with ${also.length} more changes` : `, with ${also[0]}`);
+      Object.assign(o, { sub: wide(all, 400) * 12 / 13 > 2 * o.w - 200 ? why : all, ly: 1 });
+    }
+  }
+  if (o.mini) o.w = Math.min(230, (80 + (o.sub ? wide(o.sub, 400) + 5 / K : 0) + wide(o.title, 600)) / 2);
+  now = o; since = performance.now();
+  stage.S.case.p.speed = 6.5; stage.S.lid.speed = 7; for (const x of stage.S.out) x.speed = 5; for (const x of stage.S.level) x.speed = 3.4;
+  const begin = () => { box.y.set(o.y); box.hang.set(1); box.neck.set(0); box.w.speed = 15; box.y.speed = 13; apply(o); if (fresh) for (const b of stage.S.buds) b.p.speed = 7.5; if (o.pour) at_(380, () => { o.filled = true; apply(o); }); };
+  if (fresh) {                                                   // a drop swells at the edge, lets go, and opens
+    up = true;
+    const d = o.mini ? 11 : 15;
+    for (const [k, v] of Object.entries({ x: CX, y: -24, w: d, h: d, r: d, neck: 44, hang: 0 })) box[k].jump(v);
+    for (const k of KEYS) box[k].jump(o[k]); box.bend.jump(o.bend); if (o.mini) box.amp.jump(o.amp > .9 ? .05 : 1);
+    apply(o); const { w, h, r } = o; box.w.set(d); box.h.set(d + 2); box.r.set(d + 2);
+    for (const s of ["noise", "hush", "lines", "calm", "ink", "led", "zoom", "size", "lid", "caseSeen", "eye", "look", "float"]) stage.S[s]?.jump([...stage.S[s].to]);
+    stage.S.lines.jump(0); stage.S.lines.set(o.lines); stage.S.level.forEach(l => l.jump(0)); stage.S.tint.forEach(l => l.jump([...l.to])); stage.S.juice.forEach(l => l.jump([...l.to]));
+    stage.S.up.forEach(u => u.jump(0)); for (const u of [...stage.S.out, ...stage.S.seen]) u.jump(u.to[0]); stage.S.fit.forEach(u => u.jump(u.to[0]));
+    // everything waits under the glaze, right below where it will surface
+    for (const [k, b] of stage.S.buds.entries()) { b.p.jump([b.p.to[0], b.p.to[1], SUNK]); b.r.jump([...b.r.to]); if (o.buds[k].p?.[2] === SUNK || o.buds[k].fit) continue; b.p.set([...o.buds[k].p.slice(0, 2), SUNK]); }
+    const c = stage.S.case; c.p.jump([c.p.to[0], c.p.to[1], SUNK - 24]); c.r.jump([...c.r.to]); c.p.set([...c.p.x]);
+    stage.front(true); requestAnimationFrame(() => { $("#stage").style.visibility = "visible"; });   // together with its first new picture, or the old one shows for a frame
+    box.y.set(o.mini ? 22 : o.y - 22); box.w.speed = 15;
+    at_(110, () => { box.hang.set(1); box.neck.set(0); box.y.set(o.y); });
+    at_(190, () => { box.w.set(w); box.h.set(h); box.r.set(Math.min(r, h)); });
+    at_(250, begin);
+  } else begin();
+  words(o, was); if (o.sound) sound(fresh, ...o.sound);
+  for (const [ms, fn] of o.beats) at_(ms + (fresh ? 250 : 0), () => { fn(o); apply(o); });
+  bye = o.hold + (fresh ? 400 : 100); closing = setTimeout(leave, bye);
+  requestAnimationFrame(() => requestAnimationFrame(() => send(["card", told, ...[CX - o.w, o.y - o.h, 2 * o.w, 2 * o.h].map(v => Math.round(v * K))].join(" "))));
+}
+function leave() {
+  if (over) return void (closing = setTimeout(leave, 500));
+  if (queue.length) return play(queue.shift());
+  timers.forEach(clearTimeout); timers = []; now = null;
+  $("#words").classList.remove("on");                            // back under the glaze, back into a drop, back up over the edge
+  stage.place({ buds: stage.S.buds.map((b, i) => ({ out: stage.S.out[i].to[0], seen: stage.S.seen[i].to[0], p: [b.p.to[0] * .8, b.p.to[1], SUNK] })), case: { p: [stage.S.case.p.to[0] * .55, stage.S.case.p.to[1], SUNK - 30] }, ears: [{ up: 0 }, { up: 0 }], lines: 0, led: [0, 0, 0] });
+  for (const b of [...stage.S.buds, stage.S.case]) b.p.speed = 13;
+  for (const k of KEYS) if (k !== "dark" && k !== "ly") box[k].set(0);   // black glass leaves as a black drop
+  at_(130, () => { box.w.speed = 13; box.w.set(17); box.h.set(17); box.r.set(17); });
+  at_(400, () => { box.hang.set(0); box.neck.set(46); box.y.speed = 10; box.y.set(-34); });
+  at_(860, () => { up = false; box.y.speed = 13; stage.front(false); $("#stage").style.visibility = "hidden"; requestAnimationFrame(() => requestAnimationFrame(() => { if (!up && !due) send("gone " + told); })); });
+}
+/** New numbers for the card that is up: a bud starts charging just after it lands in the case. */
+const refresh = () => { const o = SCENES[now.kind]({ ...now.asked, side: now.sideOf }); now.sub = now.asked.app != null ? now.sub : o.sub; Object.assign(now, { a: o.a, z: o.z }); $("p").textContent = now.sub; $("#a").innerHTML = now.a; $("#z").innerHTML = now.z; apply(now); };
+/** A new moment: it takes over the card at once if it is about the same thing, otherwise it waits for the last one to be read. */
+function tell(m) {
+  if (up && now) {
+    if (now.kind === "in" && m.kind === "in" && now.sideOf !== m.side && ear(0).worn && ear(1).worn) m.side = 2;
+    if (now.kind === "case" && m.kind === "case" && now.sideOf !== m.side && now.sideOf !== 2) queue = queue.filter(x => x.kind !== "case");
+    const same = now.kind === m.kind || (["in", "out", "case", "link"].includes(now.kind) && ["in", "out", "case", "gone"].includes(m.kind)), left = (now.mini ? 800 : 1500) - (performance.now() - since);
+    if (!same && left > 0) { queue = queue.filter(x => x.kind !== m.kind).slice(-2).concat(m); clearTimeout(closing); closing = setTimeout(leave, left); return; }
+  }
+  play(m);
+}
+const got = m => {
+  if ("over" in m) return void (over = m.over);
+  told = m.n; state = m.state;
+  if (m.finish !== finish) stage.finish(finish = m.finish);
+  loud = m.loud;
+  if (!m.moments.length && now) refresh();
+  const go = () => m.moments.forEach(tell);
+  if (up) go(); else if (m.moments.length) { due++; requestAnimationFrame(() => requestAnimationFrame(() => { due--; go(); })); }   // a window that has just opened draws late: wait for it, or the words get ahead of the card
+};
+addEventListener("click", () => send("open"));
+fetch("buds.bin").then(r => r.arrayBuffer()).then(b => {
+  stage = Stage($("#stage"), b, set); stage.S.eye.jump([0, EYE, 245]); stage.S.look.jump([0, EYE, 0]); stage.still();   // one hidden frame, so the shaders are ready before the first pop-up
+  $("#stage").addEventListener("webglcontextlost", () => location.reload());
+  if (host) host.addEventListener("message", e => got(JSON.parse(e.data)));
+  send("ready");
+}).then(load).then(() => { if (!up && !due) send("gone " + told); });     // all here: sleep until something happens
+</script>
+</body>
+</html>

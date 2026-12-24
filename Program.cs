@@ -1,0 +1,334 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+
+namespace Earmark;
+
+/// <summary>While App is in front the buds use these settings. Null leaves that setting alone. Eq is a name, because the buds renumber curves.</summary>
+public sealed record Rule(string App, string? Noise, string? Eq, bool? Game);
+/// <param name="Popups">loud, silent or off.</param>
+public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud");
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        switch (args.FirstOrDefault())
+        {
+            case "--check": return Check.Protocol();
+            case "--try": return Check.Live().GetAwaiter().GetResult();
+            case "--demo":
+                ApplicationConfiguration.Initialize();
+                Application.Run(new Demo(args[1..]));
+                return 0;
+        }
+        using var one = new Mutex(true, "earmark-one-copy", out bool first);
+        if (!first) return 0;
+        ApplicationConfiguration.Initialize();
+        Application.Run(new App(args is ["--shot", _, ..] ? args[1..] : null, args is ["--tray"]));
+        return 0;
+    }
+}
+
+public sealed class App : ApplicationContext
+{
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "earmark");
+    private static readonly string File_ = Path.Combine(Home, "settings.json");
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private readonly Buds _buds = new();
+    private readonly NotifyIcon _tray;
+    private readonly Control _ui = new(); // marshals calls onto the UI thread
+    private readonly Hotkey _hotkey;
+    private readonly System.Windows.Forms.Timer _settle = new() { Interval = 1200 };
+    private readonly WinEvent _onFront; // held so the delegate outlives the hook
+    private readonly string[]? _shot;
+    private Settings _settings = Load();
+    private Window? _window;
+    private Rule? _active;
+    private (string? Noise, string? Eq, bool Game) _before;
+    private Popup? _popup;
+    private readonly Moments _moments = new();
+    private string? _ruled; // the app whose rule just ran, until that has been told
+    private bool _settling, _here;
+
+    public App(string[]? shot, bool tray)
+    {
+        _shot = shot;
+        _ = _ui.Handle;
+        _tray = new NotifyIcon { Icon = Mark(SystemInformation.SmallIconSize), Text = "earmark: looking for your buds", Visible = shot == null, ContextMenuStrip = Menu() };
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Show(); };
+        _buds.Changed += () => { var json = _buds.State.Json(); _ui.BeginInvoke(() => Refresh(json)); };
+        _buds.Start();
+
+        _hotkey = new Hotkey(() => Do(() => _buds.Noise(_buds.State.Noise == "clear" ? "max" : "clear")));
+        _settle.Tick += async (_, _) => { _settle.Stop(); await Settle(); };
+        _onFront = (_, _, _, _, _, _, _) => { _settle.Stop(); _settle.Start(); };
+        SetWinEventHook(3, 3, 0, _onFront, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
+        if (!tray) Show();
+    }
+
+    private void Refresh(string json)
+    {
+        _window?.Post($"{{\"type\":\"state\",\"state\":{json}}}");
+        var s = _buds.State;
+        if (s.Connected && !_here) { _active = null; _settle.Start(); } // the app may have been in front already
+        _here = s.Connected;
+        _tray.Text = s.Connected ? $"Left {s.Ears[1].Level}%  Right {s.Ears[2].Level}%" : "earmark: buds not connected";
+        Tell(json);
+    }
+
+    /// <summary>Pops up what just happened, unless earmark's own window is in front and already showing it.</summary>
+    private void Tell(string json)
+    {
+        if (_shot != null || _settling) return; // a rule changes several things in a row; they are told as one when it is done
+        var news = _moments.Next(_buds.State, _ruled);
+        _ruled = null;
+        if (_settings.Popups == "off") return;
+        if (_buds.Linked) _popup ??= new Popup(Show, () => { if (!_buds.Linked) Drop(); }); // loads while the buds are still answering, so the first pop-up is instant
+        if (Form.ActiveForm is Window || !Popup.Welcome()) news.Clear();
+        _popup?.Tell(json, news, _settings.Finish, _settings.Popups == "loud");
+        if (!_buds.Linked && _popup is { Visible: false }) Drop();
+    }
+
+    /// <summary>Without buds there is nothing to tell, so the pop-up's browser goes away.</summary>
+    private void Drop() { _popup?.Dispose(); _popup = null; }
+
+    private void Show()
+    {
+        if (_window is { IsDisposed: false }) { _window.WindowState = FormWindowState.Normal; _window.Activate(); return; }
+        _window = new Window(Handle, _shot);
+        _window.Show();
+    }
+
+    private ContextMenuStrip Menu()
+    {
+        var m = new ContextMenuStrip();
+        m.Items.Add("Open earmark", null, (_, _) => Show());
+        m.Items.Add(new ToolStripSeparator());
+        foreach (var (label, mode) in new[] { ("Noise cancelling", "max"), ("Transparency", "clear"), ("Off", "off") })
+            m.Items.Add(new ToolStripMenuItem(label, null, (_, _) => Do(() => _buds.Noise(mode))) { Tag = mode });
+        m.Items.Add(new ToolStripSeparator());
+        var login = new ToolStripMenuItem("Start with Windows") { CheckOnClick = true };
+        login.Click += (_, _) =>
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (login.Checked) k.SetValue("earmark", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("earmark", false);
+        };
+        m.Items.Add(login);
+        m.Items.Add("Quit", null, async (_, _) => { _tray.Visible = false; Drop(); _settling = true; await Undo(); _hotkey.DestroyHandle(); _buds.Dispose(); ExitThread(); });
+        m.Opening += (_, _) =>
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(RunKey);
+            login.Checked = k?.GetValue("earmark") != null;
+            var now = _buds.State.Noise is "mid" or "low" or "smart" ? "max" : _buds.State.Noise;
+            foreach (var i in m.Items.OfType<ToolStripMenuItem>().Where(i => i.Tag != null)) { i.Checked = (string)i.Tag! == now; i.Enabled = _buds.State.Connected; }
+        };
+        return m;
+    }
+
+    private async void Do(Func<Task<string?>> action)
+    {
+        string? said;
+        try { said = await action(); }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException or JsonException) { said = "That request didn't make sense."; }
+        if (said != null) _window?.Post(JsonSerializer.Serialize(new { type = "said", text = said }));
+        Refresh(_buds.State.Json()); // puts a refused control back where the buds really are
+    }
+
+    /// <summary>One request from the window.</summary>
+    private void Handle(string message)
+    {
+        using var doc = JsonDocument.Parse(message);
+        var m = doc.RootElement.Clone();
+        int I(string k) => m.GetProperty(k).GetInt32();
+        bool B(string k) => m.GetProperty(k).GetBoolean();
+        switch (m.GetProperty("op").GetString())
+        {
+            case "hello":
+                Refresh(_buds.State.Json());
+                SendRules();
+                break;
+            case "noise": Do(() => _buds.Noise(m.GetProperty("mode").GetString()!)); break;
+            case "cycle": Do(() => _buds.HoldCycle(I("mask"))); break;
+            case "switch": Do(() => _buds.Switch(I("id"), B("on"))); break;
+            case "eq": Do(() => _buds.SelectEq(I("id"))); break;
+            case "curve": Do(() => _buds.SaveEq(m.GetProperty("preset").Deserialize<Preset>(Json)!)); break;
+            case "forget": Do(() => _buds.DeleteEq(I("id"))); break;
+            case "bass": Do(() => _buds.BassLevel(I("level"))); break;
+            case "gameSound": Do(() => _buds.GameSound(I("kind"))); break;
+            case "prompt": Do(() => _buds.PromptVolume(I("level"))); break;
+            case "gesture": Do(() => _buds.SetGesture(I("dev"), I("act"), I("fn"))); break;
+            case "ring": Do(() => _buds.Ring(B("on"))); break;
+            case "rules":
+                Save(_settings with { Rules = m.GetProperty("rules").Deserialize<List<Rule>>(Json)! });
+                _settle.Start();
+                break;
+            case "finish": Save(_settings with { Finish = m.GetProperty("name").GetString() }); break;
+            case "popups":
+                Save(_settings with { Popups = m.GetProperty("mode").GetString()! });
+                if (_settings.Popups == "off") { Drop(); break; }
+                if (!_buds.Linked) break;
+                _popup ??= new Popup(Show, () => { if (!_buds.Linked) Drop(); });
+                _popup.Tell(_buds.State.Json(), [new("link", _buds.State.Ears[1].Out == _buds.State.Ears[2].Out ? 2 : _buds.State.Ears[1].Out ? 0 : 1)], _settings.Finish, _settings.Popups == "loud"); // a taste of it
+                break;
+            case "apps": SendRules(); break;
+        }
+    }
+
+    private void SendRules()
+    {
+        var open = System.Diagnostics.Process.GetProcesses().Where(p => p.MainWindowHandle != 0 && p.Id != Environment.ProcessId)
+            .Select(p => p.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+        _window?.Post(JsonSerializer.Serialize(new { type = "rules", rules = _settings.Rules, apps = open, finish = _settings.Finish, popups = _settings.Popups }, Json));
+    }
+
+    private void Save(Settings s)
+    {
+        _settings = s;
+        Directory.CreateDirectory(Home);
+        File.WriteAllText(File_, JsonSerializer.Serialize(s, Json));
+    }
+
+    private static Settings Load()
+    {
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(File_), Json) is { Rules: not null } s ? s : new([]); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return new([]); }
+    }
+
+    /// <summary>Runs 1.2 s after the front app stops changing, so Alt+Tab doesn't flick the buds back and forth.</summary>
+    private async Task Settle()
+    {
+        if (_settling || !_buds.State.Connected) return;
+        GetWindowThreadProcessId(GetForegroundWindow(), out uint pid);
+        if (pid == 0 || pid == Environment.ProcessId) return; // looking at earmark itself changes nothing
+        string app;
+        try { app = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; }
+        catch (ArgumentException) { return; }
+        var rule = _settings.Rules.Find(r => r.App.Equals(app, StringComparison.OrdinalIgnoreCase));
+        if (rule == _active) return;
+
+        _settling = true;
+        try
+        {
+            await Undo();
+            _active = rule;
+            if (rule == null) return;
+            _before = (_buds.State.Noise, _buds.State.EqName, Game());
+            if (rule.Noise != null) await _buds.Noise(rule.Noise);
+            if (rule.Eq != null) await PickEq(rule.Eq);
+            if (rule.Game is { } on) await _buds.Switch(0x28, on);
+        }
+        finally { _settling = false; _ruled = rule?.App ?? ""; Refresh(_buds.State.Json()); }
+    }
+
+    /// <summary>Puts back what the active rule set, except anything the person has changed since.</summary>
+    private async Task Undo()
+    {
+        if (_active is not { } was) return;
+        _active = null;
+        if (was.Noise != null && was.Noise == _buds.State.Noise && _before.Noise != null) await _buds.Noise(_before.Noise);
+        if (was.Eq != null && was.Eq == _buds.State.EqName && _before.Eq != null) await PickEq(_before.Eq);
+        if (was.Game != null && was.Game == Game()) await _buds.Switch(0x28, _before.Game);
+    }
+
+    private bool Game() => _buds.State.Switches.GetValueOrDefault(0x28);
+    private async Task PickEq(string name)
+    {
+        int id = _buds.State.Custom.Find(c => c.Name == name)?.Id ?? Array.IndexOf(State.BuiltIn, name);
+        if (id >= 0) await _buds.SelectEq(id);
+    }
+
+    /// <summary>The left bud, photographed from the app's own 3D model.</summary>
+    public static Icon Mark(Size size) => new(Path.Combine(AppContext.BaseDirectory, "earmark.ico"), size);
+
+    private delegate void WinEvent(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time);
+    [DllImport("user32.dll")] private static extern nint SetWinEventHook(uint min, uint max, nint mod, WinEvent f, uint pid, uint thread, uint flags);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+}
+
+/// <summary>Ctrl+Alt+N flips between noise cancelling and transparency from any app.</summary>
+internal sealed class Hotkey : NativeWindow
+{
+    private readonly Action _pressed;
+    public Hotkey(Action pressed)
+    {
+        _pressed = pressed;
+        CreateHandle(new CreateParams());
+        RegisterHotKey(Handle, 1, 0x4003, (uint)Keys.N); // Alt + Ctrl, no repeat
+    }
+    protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) _pressed(); base.WndProc(ref m); }
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint hwnd, int id, uint mods, uint key);
+}
+
+/// <summary>A frameless window around ui.html and its 3D stage. Closing it frees the browser; the tray icon keeps running.</summary>
+internal sealed class Window : Form
+{
+    private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(0xEC, 0xEE, 0xEF) };
+    private readonly Action<string> _handle;
+    private readonly string[]? _shot;
+    private bool _ready;
+
+    public Window(Action<string> handle, string[]? shot)
+    {
+        _handle = handle;
+        _shot = shot;
+        Text = "earmark";
+        Icon = App.Mark(SystemInformation.IconSize);
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        BackColor = _web.DefaultBackgroundColor;
+        ClientSize = new Size(1120 * DeviceDpi / 96, 720 * DeviceDpi / 96);
+        Controls.Add(_web);
+        Load += async (_, _) => await Open();
+        Activated += (_, _) => Front(true);
+        Deactivate += (_, _) => Front(false); // the scene settles and stops drawing until you come back
+    }
+
+    protected override bool ShowWithoutActivation => _shot != null;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int round = 2;
+        DwmSetWindowAttribute(Handle, 33, ref round, 4); // rounded corners and a shadow
+    }
+
+    private async Task Open()
+    {
+        await _web.EnsureCoreWebView2Async(await Web.Environment());
+        var s = _web.CoreWebView2.Settings;
+        s.IsNonClientRegionSupportEnabled = true; // lets the page's header drag the window
+        s.AreDevToolsEnabled = s.AreDefaultContextMenusEnabled = s.IsStatusBarEnabled = s.IsZoomControlEnabled = false;
+        _web.CoreWebView2.WebMessageReceived += (_, e) =>
+        {
+            if (!_ready) { _ready = true; Front(ActiveForm == this); } // the page listens before it says hello, which is earlier than NavigationCompleted
+            var m = e.TryGetWebMessageAsString();
+            if (m == "close") Close();
+            else if (m == "min") WindowState = FormWindowState.Minimized;
+            else _handle(m);
+        };
+        _web.CoreWebView2.NavigationCompleted += async (_, _) => { if (_shot != null) await Shoot(); };
+        Web.Open(_web.CoreWebView2, "ui.html");
+    }
+
+    private void Front(bool on) { if (_shot == null) Post($"{{\"type\":\"front\",\"on\":{(on ? "true" : "false")}}}"); }
+
+    public void Post(string json) { if (_ready && !IsDisposed) _web.CoreWebView2.PostWebMessageAsString(json); }
+
+    /// <summary>--shot out.png [script]: saves a picture of the real window, then quits. For checking the look.</summary>
+    private async Task Shoot()
+    {
+        await Task.Delay(5000);
+        if (_shot!.Length > 1) { await _web.ExecuteScriptAsync(_shot[1]); await Task.Delay(3000); }
+        using (var f = File.Create(_shot[0])) await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
+        Application.Exit();
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
+}

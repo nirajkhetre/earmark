@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>earmark</title>
+<style>
+:root{--ink:#14171a;--soft:#5d656d;--line:#14171a1a;--fill:#14171a0f;--sea:#0d8fb0;--go:cubic-bezier(.2,.8,.2,1);--text:"Segoe UI Variable Text","Segoe UI",sans-serif;--show:"Segoe UI Variable Display","Segoe UI",sans-serif}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:#eceeef;color:var(--ink);font:400 14px/1.4 var(--text);user-select:none;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--sea);outline-offset:3px;border-radius:8px}
+#stage,#wave{position:fixed;inset:0;width:100%;height:100%;display:block}
+#stage{cursor:grab;touch-action:none}
+#stage:active{cursor:grabbing}
+
+header{position:fixed;inset:0 0 auto;height:60px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 10px 0 48px;app-region:drag;z-index:5}
+header strong{font:600 15px/1 var(--text);letter-spacing:-.01em}
+header button{app-region:no-drag}
+nav{display:flex;position:relative}
+nav button{padding:10px 16px;color:var(--soft);transition:color .25s}
+nav button:hover,nav [aria-selected=true]{color:var(--ink)}
+nav i{position:absolute;bottom:3px;height:2px;border-radius:1px;background:var(--ink);left:0;width:20px;transition:transform .5s var(--go),width .5s var(--go)}
+.win{justify-self:end;display:flex}
+.win button{width:42px;height:36px;display:grid;place-items:center;border-radius:10px;transition:background .15s}
+.win button:hover{background:var(--fill)}
+.win svg{width:11px;height:11px;stroke:var(--ink);stroke-width:1.2;fill:none;stroke-linecap:round}
+
+/* a view: words on the left, one main choice in the dock below */
+section{position:fixed;inset:60px 0 0;pointer-events:none;visibility:hidden;transition:visibility 0s .2s}
+section>*{opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .2s;pointer-events:none}
+section.on{visibility:visible;transition-delay:0s}
+section.on>*{opacity:1;transform:none;pointer-events:auto;transition:opacity .55s var(--go) calc(.10s + var(--n,0)*.05s),transform .75s var(--go) calc(.10s + var(--n,0)*.05s)}
+section:not(.on)>*{--n:0}
+.words{position:absolute;left:48px;top:30px;pointer-events:none!important}
+h1{font:600 52px/1.02 var(--show);letter-spacing:-.035em}
+.words p{margin-top:12px;font-size:16px;line-height:1.4;color:var(--soft);max-width:33ch;text-wrap:pretty}
+.swap{display:inline-block;animation:rise .6s var(--go)}
+@keyframes rise{from{opacity:0;transform:translateY(.28em)}}
+.dock{position:absolute;left:0;right:0;bottom:34px;margin:auto;width:max-content;max-width:calc(100% - 96px)}
+
+/* the segmented control */
+.seg{display:flex;position:relative;padding:4px;border-radius:26px;background:#14171a12}
+.seg>button,.levels button{height:44px;padding:0 22px;white-space:nowrap;position:relative;color:var(--soft);transition:color .3s}
+.seg button:hover,.seg [aria-checked=true]{color:var(--ink)}
+.seg button:focus-visible{border-radius:22px;outline-offset:-2px}
+.thumb{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:22px;background:#fff;box-shadow:0 1px 2px #14171a1f,0 6px 18px #14171a14;transition:transform .55s var(--go),width .55s var(--go)}
+.levels{display:flex;position:relative;width:0;overflow:hidden;border-radius:22px;transition:width .55s var(--go)}
+.levels .pick{position:absolute;top:5px;bottom:5px;left:0;width:0;border-radius:18px;background:var(--ink);transition:transform .45s var(--go),width .45s var(--go)}
+.levels button{padding:0 19px}
+.levels [aria-checked=true]{color:#fff!important}
+#anc{overflow:hidden;transition:width .55s var(--go),opacity .3s,color .3s}
+.cancel #anc{width:0!important;padding:0;opacity:0}
+
+/* battery: the number rides on the surface of the charge inside each bud */
+.tag{position:absolute;left:0;top:-23px;width:170px;pointer-events:none!important;transition:opacity .35s}
+#leads g{transition:opacity .35s}
+#tag1{text-align:right}
+.tag b{display:block;font:600 46px/1 var(--show);letter-spacing:-.04em;font-variant-numeric:tabular-nums;transition:color .6s}
+.tag b small{font-size:20px;font-weight:500;letter-spacing:0;margin-left:2px;color:var(--soft)}
+.tag span{display:block;margin-top:5px;color:var(--soft);font-size:14px}
+.tag.low b{color:#b3361e}
+#tags{position:absolute;inset:0;pointer-events:none!important}
+#leads{position:absolute;left:0;top:-60px;width:100%;height:calc(100% + 60px);overflow:visible}
+#leads path{fill:none;stroke:var(--ink);stroke-width:1;opacity:.38}
+#leads circle{fill:var(--ink)}
+
+/* sound */
+#wave{pointer-events:none;opacity:0;transition:opacity .25s}
+body[data-view=sound]:not(.away) #wave{opacity:1;transition:opacity .8s .25s}
+#wave path{fill:none;stroke:var(--sea);stroke-width:1.1}
+#wave #line{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#wave.fixed #line{stroke-dasharray:1 8;stroke-width:3}
+#wave .tick{stroke:var(--line);stroke-width:1}
+#wave text{font-size:12px;fill:var(--soft);text-anchor:middle}
+#wave .dot{fill:#fff;stroke:var(--ink);stroke-width:2.2;pointer-events:none;transition:r .2s var(--go),opacity .3s}
+#wave .dot:focus{outline:0;fill:var(--ink)}
+#wave.fixed .dot{opacity:0}
+#wave .now{font:600 15px var(--text);fill:var(--ink)}
+#draw{position:absolute;touch-action:none;cursor:crosshair}
+#name{font:600 52px/1.02 var(--show);letter-spacing:-.035em;background:none;border:0;padding:0 0 10px;margin-bottom:-10px;height:63px;width:330px;outline:0;user-select:text;pointer-events:auto;text-overflow:ellipsis}
+#name:hover,#name:focus{box-shadow:0 2px 0 var(--line)}
+.mix{position:absolute;right:56px;bottom:122px;display:flex;gap:44px;align-items:center}
+.mix label,.mix .lab{display:flex;align-items:center;gap:14px}
+.tools{position:absolute;right:56px;top:36px;display:flex;gap:8px}
+.quiet{height:36px;padding:0 16px;border-radius:18px;background:var(--fill);transition:background .2s,color .2s,transform .2s var(--go)}
+.quiet:hover{background:#14171a1c}
+.quiet:active,.quiet.held{background:var(--ink);color:#fff;transform:scale(.97)}
+
+/* switches and sliders */
+.sw{appearance:none;flex:none;width:46px;height:28px;border-radius:14px;background:#14171a24;position:relative;cursor:pointer;transition:background .3s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px #14171a38;transition:transform .45s var(--go),width .2s}
+.sw:active::after{width:26px}
+.sw:checked{background:var(--ink)}
+.sw:checked::after{transform:translateX(18px)}
+.sw:checked:active::after{transform:translateX(14px)}
+input[type=range]{appearance:none;background:none;width:170px;height:28px;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:linear-gradient(90deg,var(--ink) var(--p),#14171a24 var(--p))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8.5px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #14171a40,0 0 0 .5px #14171a1a;transition:transform .2s var(--go)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
+output{min-width:24px;font-variant-numeric:tabular-nums;color:var(--soft)}
+
+/* lists sit straight on the set: hairlines, no boxes */
+.list{position:absolute;left:48px;top:152px;width:460px;max-height:calc(100% - 270px);overflow:auto;scrollbar-width:none;font-size:15px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:54px;padding:7px 0;border-top:1px solid var(--line);width:100%;text-align:left}
+.list>:first-child .row,.list>.row:first-child{border-top:0}
+.row small{display:block;font-size:13px;color:var(--soft)}
+.row .val{color:var(--soft);transition:color .3s}
+#gestures{width:380px}
+#sets .row{min-height:48px;padding:4px 0}
+.act .row{cursor:pointer}
+.act .row b{font-weight:400;transition:font-weight .3s,transform .5s var(--go);display:block}
+.act.on .row b{font-weight:600}
+.act .more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--go)}
+.act.on .more{grid-template-rows:1fr}
+.act .more>div{overflow:hidden;min-height:0}
+.act .in{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 18px}
+.pill{height:34px;padding:0 15px;border-radius:17px;background:var(--fill);font-size:14px;transition:background .25s,color .25s}
+.pill:hover{background:#14171a1c}
+.pill[aria-checked=true]{background:var(--ink);color:#fff}
+.act .hint{flex-basis:100%;margin-top:8px;font-size:13px;color:var(--soft)}
+
+/* app rules */
+#rules{width:600px;top:160px}
+.rule{display:grid;grid-template-columns:1.25fr 1fr 1fr .8fr 32px;gap:8px;align-items:center;min-height:62px;border-top:1px solid var(--line)}
+.rule.head{min-height:34px;border:0;font-size:13px;color:var(--soft)}
+.rule.head span{padding-left:12px}
+.rule .x{width:32px;height:32px;border-radius:16px;display:grid;place-items:center;opacity:.45;transition:opacity .2s,background .2s}
+.rule .x:hover{opacity:1;background:var(--fill)}
+.rule .x svg{width:10px;height:10px;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round}
+select,::picker(select){appearance:base-select}
+select{border:0;background:none;border-radius:12px;height:40px;padding:0 12px;width:100%;cursor:pointer;display:flex;align-items:center;justify-content:space-between;transition:background .2s;min-width:0;white-space:nowrap;overflow:hidden}
+select:hover,select:open{background:var(--fill)}
+select::picker-icon{content:"";width:7px;height:7px;border:solid var(--soft);border-width:0 1.4px 1.4px 0;transform:translateY(-2px) rotate(45deg);transition:transform .3s var(--go)}
+select:open::picker-icon{transform:translateY(2px) rotate(225deg)}
+::picker(select){border:0;border-radius:16px;padding:6px;margin:6px 0;background:#fffffff2;backdrop-filter:blur(20px);box-shadow:0 0 0 .5px #14171a1a,0 18px 50px #14171a2e;max-height:300px;scrollbar-width:thin;opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top;transition:opacity .2s,transform .35s var(--go),overlay .2s allow-discrete,display .2s allow-discrete}
+::picker(select):popover-open{opacity:1;transform:none}
+@starting-style{::picker(select):popover-open{opacity:0;transform:translateY(-6px) scale(.98)}}
+option{padding:9px 12px;border-radius:10px}
+option:hover,option:focus-visible{background:var(--fill);outline:0}
+option::checkmark{content:"";width:6px;height:6px;border-radius:3px;background:var(--ink);order:1;margin-left:auto}
+.main{height:52px;padding:0 28px;border-radius:26px;background:var(--ink);color:#fff;font-weight:600;transition:transform .25s var(--go),opacity .2s}
+.main:hover{opacity:.88}
+.main:active{transform:scale(.97)}
+
+.dab{display:inline-block;width:14px;height:14px;border-radius:7px;margin-right:9px;vertical-align:-2px;box-shadow:inset 0 0 0 .5px #14171a40}
+
+#away{text-align:center}
+#away .words{left:0;right:0;top:auto;bottom:74px}
+#away p{margin:12px auto 0;max-width:46ch}
+body.away nav{opacity:.35;pointer-events:none}
+#say{position:fixed;left:50%;bottom:104px;transform:translate(-50%,14px);opacity:0;background:var(--ink);color:#fff;padding:12px 20px;border-radius:22px;transition:transform .45s var(--go),opacity .25s;max-width:70vw;pointer-events:none;z-index:9}
+#say.on{transform:translate(-50%,0);opacity:1}
+@media (prefers-reduced-motion:reduce){*,::before,::after,::picker(select){transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}
+</style>
+</head>
+<body class="away" data-view="noise">
+<canvas id="stage" aria-hidden="true"></canvas>
+<svg id="wave" role="group" aria-label="Ten-band equalizer"></svg>
+
+<header>
+  <strong>Nord Buds 4 Pro</strong>
+  <nav role="tablist"><i></i>
+    <button role="tab" data-go="noise">Noise</button>
+    <button role="tab" data-go="sound">Sound</button>
+    <button role="tab" data-go="touch">Touch</button>
+    <button role="tab" data-go="apps">Apps</button>
+    <button role="tab" data-go="buds">Buds</button>
+  </nav>
+  <div class="win">
+    <button data-win="min" aria-label="Minimise"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+    <button data-win="close" aria-label="Close to the tray"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button>
+  </div>
+</header>
+
+<section id="noise">
+  <div class="words" aria-live="polite"><h1 id="mode"></h1><p id="modeNote"></p></div>
+  <div id="tags"><svg id="leads" aria-hidden="true"><g><path/><circle r="2.5"/></g><g><path/><circle r="2.5"/></g><g><path/><circle r="2.5"/></g></svg><div class="tag" id="tag1"></div><div class="tag" id="tag2"></div><div class="tag" id="tag3"></div></div>
+  <div class="dock" style="--n:2"><div class="seg" id="dial" role="radiogroup" aria-label="Noise control">
+    <i class="thumb"></i>
+    <button role="radio" data-noise="clear">Transparency</button>
+    <button role="radio" data-noise="off">Off</button>
+    <button role="radio" id="anc">Noise cancelling</button>
+    <div class="levels"><i class="pick"></i>
+      <button role="radio" data-noise="low">Low</button><button role="radio" data-noise="mid">Medium</button><button role="radio" data-noise="max">Max</button><button role="radio" data-noise="smart">Smart</button>
+    </div>
+  </div></div>
+</section>
+
+<section id="sound">
+  <div class="words" id="eqWords"></div>
+  <div class="tools" id="eqTools" style="--n:1"></div>
+  <div id="draw"></div>
+  <div class="mix" style="--n:2">
+    <div class="lab"><span>BassWave</span><input type="range" id="bass" min="-5" max="5" aria-label="BassWave level"><output></output><input type="checkbox" role="switch" class="sw" data-sw="29" aria-label="BassWave"></div>
+    <label>3D audio<input type="checkbox" role="switch" class="sw" data-sw="27"></label>
+    <label>Shooter sound<input type="checkbox" role="switch" class="sw" id="shooter"></label>
+  </div>
+  <div class="dock" style="--n:3"><div class="seg" id="presets" role="radiogroup" aria-label="Equalizer"></div></div>
+</section>
+
+<section id="touch">
+  <div class="words"><h1 id="actName"></h1><p id="actNote"></p></div>
+  <div class="list" id="gestures" style="--n:1"></div>
+  <div class="dock" style="--n:2"><div class="seg" id="side" role="radiogroup" aria-label="Which bud"><i class="thumb"></i><button role="radio" data-side="0">Left bud</button><button role="radio" data-side="1">Right bud</button></div></div>
+</section>
+
+<section id="apps">
+  <div class="words"><h1>Per app</h1><p style="max-width:none">The buds change when you open an app, and change back when you leave it.</p></div>
+  <div class="list" id="rules" style="--n:1"></div>
+  <div class="dock" style="--n:2"><button class="main" id="add">Add an app</button></div>
+</section>
+
+<section id="buds">
+  <div class="words"><h1>Your buds</h1><p id="about"></p></div>
+  <div class="list" id="sets" style="--n:1"></div>
+  <div class="dock" style="--n:2"><div class="seg" id="finish" role="radiogroup" aria-label="Colour of your buds"><i class="thumb"></i>
+    <button role="radio" data-finish="gray"><i class="dab" style="background:#d3d5d8"></i>Radiant Gray</button><button role="radio" data-finish="black"><i class="dab" style="background:#26282a"></i>Raven Black</button></div></div>
+</section>
+
+<section id="away"><div class="words"><h1>Open the case</h1><p>Your buds show up here as soon as they connect to this PC. If they don't, connect them in Windows Bluetooth settings.</p></div></section>
+<div id="say" role="status"></div>
+
+<script src="stage.js"></script>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const calmly = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], BUILT = ["Balanced", "Bass", "Serenade"];
+const host = window.chrome?.webview;
+const send = m => host ? host.postMessage(typeof m === "string" ? m : JSON.stringify(m)) : demo(m);
+let S = { connected: false }, rules = [], apps = [], view = "noise", side = 0, act = 2, finish = "gray", stage = null;
+
+/** Sets text and lets it rise into place, but only when it really changed. */
+const swap = (node, text) => { if (node.dataset.t === text) return; node.dataset.t = text; node.innerHTML = `<span class="swap">${esc(text)}</span>` };
+/** Slides a segmented control's white thumb under the chosen button. */
+const slide = (box, on) => { const t = box.querySelector(".thumb"); if (!on || !t) return; t.style.width = on.offsetWidth + "px"; t.style.transform = `translateX(${on.offsetLeft}px)` };
+const check = (all, is) => all.forEach(b => b.setAttribute("aria-checked", is(b)));
+
+/* ---------- the stage: where the buds really are decides the picture ---------- */
+const NOISE = {
+  off: ["Off", "You hear the room as it is.", 1, 0], clear: ["Transparency", "The microphones let the room in.", .62, 0],
+  low: ["Low", "Takes the edge off a quiet room.", .85, .42], mid: ["Medium", "For cafés and shared offices.", .9, .68],
+  max: ["Max", "For streets, trains and planes.", .95, 1.08], smart: ["Smart", "Follows the noise around you.", .9, .8],
+};
+const LOW = 20, SEA = [.07, .50, .63], EMBER = [.90, .085, .018];
+/* The case light: green, and red as soon as the case or a bud inside it runs low.
+   Known limit: OnePlus gives no percentages for this model; LOW is where its older buds turn red. Move it if the real light turns elsewhere. */
+const light = () => {
+  const levels = [1, 2, 3].filter(k => !S.ears[k].out && S.ears[k].level != null).map(k => S.ears[k].level);
+  return !levels.length ? [0, 0, 0] : Math.min(...levels) <= LOW ? [1, .015, .008] : [.12, .9, .25];
+};
+const SEAT = { out: 0, seen: 1, p: [0, 0, 0], r: [0, 0, 0] };
+function pose() {
+  if (!stage) return;
+  const e = S.ears, away = !S.connected, level = S.noise === "smart" ? S.smartLevel ?? "mid" : S.noise ?? "off";
+  const o = { eye: [0, 6, 172], look: [0, 0, 0], floor: -36, float: calmly ? 0 : 1, lines: 0, noise: 0, hush: 0, calm: [0, .1], ink: [.16, .24, .30], paper: [.845, .855, .865], led: away ? [0, 0, 0] : light(), ears: [{ up: 0 }, { up: 0 }], charge: [0, 1, 2].map(() => ({ juice: 0 })) };
+  const free = (i, p, r) => ({ out: 1, seen: 1, p, r });
+  if (away) {
+    Object.assign(o, { buds: [SEAT, SEAT], case: { p: [0, 14, 0], r: [10, -22, 0], size: .8, lid: 0, seen: 1 }, eye: [0, 8, 200], floor: -9, charge: [0, 1, 2].map(() => ({ juice: 0, level: 0 })) });
+  } else if (view === "noise") {
+    const out = [e[1].out, e[2].out], [, , noise, hush] = NOISE[level] ?? NOISE.off;
+    // a worn bud stands to attention; one that is merely out leans back
+    const stand = i => { const s = i ? -1 : 1, w = e[i + 1].worn; return free(i, [-19 * s, w ? 6 : 3, w ? 6 : 0], w ? [2, 22 * s, -4 * s] : [16, 34 * s, 24 * s]) };
+    Object.assign(o, { lines: 1, noise, hush });
+    if (S.noise === "clear") o.ink = [.05, .42, .52];
+    if (out[0] && out[1]) Object.assign(o, { buds: [stand(0), stand(1)], case: { p: [0, -104, -30], r: [14, 0, 0], lid: 1, size: 1, seen: 1 } });
+    else if (!out[0] && !out[1]) Object.assign(o, { buds: [SEAT, SEAT], case: { p: [6, 3, 0], r: [17, 0, 0], lid: .96, size: .78, seen: 1 }, eye: [0, 12, 200], floor: -18 });
+    else { const i = out[0] ? 0 : 1, s = i ? 1 : -1, b = [SEAT, SEAT]; b[i] = stand(i); b[i].p = [s > 0 ? 35 : -28, 6, 6]; Object.assign(o, { buds: b, case: { p: [s > 0 ? -4 : 18, 3, -6], r: [15, 14 * s, 0], lid: .96, size: .76, seen: 1 }, eye: [0, 10, 200], floor: -20 }) }
+    o.charge = [1, 2, 3].map(k => { const x = e[k]; return x.level == null ? { juice: 0 } : { level: x.level / 100, juice: k === 3 && out[0] && out[1] ? 0 : 1, flow: x.charging, tint: x.level <= LOW ? EMBER : SEA } });
+    if (fit[0] || fit[1]) {                                       // a bud is on its way into an ear, or out of one
+      o.eye = [0, 4, 240]; o.floor = -60;
+      fit.forEach((f, i) => { if (!f) return; const s = i ? 1 : -1, x = out[1 - i] ? 27 * s : o.buds[i].p[0]; o.ears[i] = { up: 1, p: [x, 1, -10], r: [0, -13 * s, 0] }; o.buds[i] = { out: 1, seen: 1, fit: f === 1 ? "near" : "in" }; if (!fit[1 - i]) o.calm = [x / 51, 0] });
+      if (fit.some(f => f === 1 || f === 2)) Object.assign(o, { hush: 0, noise: Math.max(noise, 1) }); // the room is loud until the bud seals
+    }
+  } else if (view === "sound") Object.assign(o, { buds: [free(0, [-35, 1, 6], [6, -52, 22]), free(1, [-86, -8, -30], [0, 30, 20])], case: { p: [0, -90, -30], seen: 1 }, calm: [-1, .1] });
+  else if (view === "touch") {
+    const b = [free(0, [92, -4, -40], [0, 40, 30]), free(1, [92, -4, -40], [0, -40, -30])];
+    b[side] = free(side, [18, 6, 34], side ? [4, -79, -13] : [4, 66, 13]);
+    Object.assign(o, { buds: b, case: { p: [0, -90, -30], seen: 1 }, glow: [.08, .52, .72], floor: -40 });
+  } else if (view === "apps") Object.assign(o, { buds: [free(0, [25, 10, -6], [6, 58, 30]), free(1, [38, -5, 0], [4, -40, -20])], case: { p: [0, -90, -30], seen: 1 } });
+  else Object.assign(o, { buds: [e[1].out ? free(0, [16, 15, 12], [8, 26, 26]) : SEAT, e[2].out ? free(1, [37, 13, 4], [6, -38, -16]) : SEAT], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, floor: -32, ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) }); // the set rings with them
+  stage.place(o);
+  stage.gesture(side, !away && view === "touch" ? { 1: 1, 2: 2, 3: 3, 4: "hold", 5: "slide" }[act] : null);
+}
+
+/* In-ear detection, acted out: an ear surfaces, the bud goes in, and the quiet spreads from there. Taking it out lets the room back in. */
+let fit = [0, 0]; // per bud: 0 nothing, 1 in front of the ear, 2 going in, 3 sealed
+const cues = [[], []]; let curtain;
+const moment = (i, worn) => {
+  cues[i].forEach(clearTimeout);
+  const step = (ms, f, then) => setTimeout(() => { fit[i] = S.connected && S.ears[i + 1].out && view === "noise" ? f : 0; if (fit[i]) then?.(); show() }, ms);
+  cues[i] = worn ? [step(0, 1), step(950, 2), step(1480, 3, () => stage?.ripple(i))] : [step(0, 3), step(1050, 1)];
+  clearTimeout(curtain); curtain = setTimeout(() => { fit = [0, 0]; show() }, worn ? 4300 : 2700);        // two ears leave together
+};
+
+/* ---------- views ---------- */
+const go = v => {
+  view = v; document.body.dataset.view = v;
+  $$("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.go === v));
+  const b = $(`nav [data-go=${v}]`), i = $("nav i"); i.style.width = b.offsetWidth - 32 + "px"; i.style.transform = `translateX(${b.offsetLeft + 16}px)`;
+  if (v === "apps") send({ op: "apps" });
+  show();
+};
+$("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.go) };
+$$("[data-win]").forEach(b => b.onclick = () => send(b.dataset.win));
+let quiet;
+const say = t => { const s = $("#say"); s.textContent = t; s.classList.add("on"); clearTimeout(quiet); quiet = setTimeout(() => s.classList.remove("on"), 3800) };
+
+/* ---------- noise ---------- */
+let ringing = false, lastLevel = "max";
+$("#dial").onclick = e => { const b = e.target.closest("button"); if (b) send({ op: "noise", mode: b.dataset.noise ?? lastLevel }) };
+const showNoise = () => {
+  const n = NOISE[S.noise] ?? NOISE.off, anc = ["low", "mid", "max", "smart"].includes(S.noise);
+  if (anc) lastLevel = S.noise;
+  const now = [0, 1].filter(i => fit[i]), worn = now.filter(i => S.ears[i + 1].worn), who = a => a.length > 1 ? "Both" : a[0] ? "Right" : "Left";
+  swap($("#mode"), !now.length ? n[0] : worn.length ? who(worn) + " in" : who(now) + " out");
+  swap($("#modeNote"), now.length && !worn.length && S.switches[4] ? "Auto-pause stops your music." : S.noise === "smart" && NOISE[S.smartLevel] ? `Follows the noise around you. Now on ${NOISE[S.smartLevel][0].toLowerCase()}.` : n[1]);
+  const dial = $("#dial"), levels = dial.querySelector(".levels"), full = [...levels.querySelectorAll("button")].reduce((w, b) => w + b.offsetWidth, 0), a = $("#anc");
+  if (!a.dataset.w && a.offsetWidth) { a.dataset.w = a.offsetWidth; a.style.width = a.offsetWidth + "px" }
+  dial.classList.toggle("cancel", anc); levels.style.width = anc ? full + "px" : 0;
+  check($$("#dial [data-noise]"), b => b.dataset.noise === S.noise); a.setAttribute("aria-checked", anc); a.tabIndex = anc ? -1 : 0;
+  const on = $("#dial [aria-checked=true][data-noise]"), t = dial.querySelector(".thumb"), start = $("#dial [data-noise=off]");
+  if (anc) { t.style.width = full + "px"; t.style.transform = `translateX(${start.offsetLeft + start.offsetWidth}px)`; const p = levels.querySelector(".pick"); p.style.width = on.offsetWidth - 10 + "px"; p.style.transform = `translateX(${on.offsetLeft + 5}px)` }
+  else slide(dial, on);
+  for (const k of [1, 2, 3]) {
+    const x = S.ears[k], t = $("#tag" + k), where = k === 3 ? (x.charging ? "Case, charging" : "Case") : x.charging ? "Charging" : x.worn ? "In ear" : x.out ? "Out" : "In case";
+    const html = x.level == null ? (k === 3 ? "" : `<b>–</b><span>${where}</span>`) : `<b><i style="font-style:normal"></i><small>%</small></b><span>${where}</span>`;
+    if (t.dataset.h !== html) { t.dataset.h = html; t.innerHTML = html }
+    t.classList.toggle("low", x.level != null && x.level <= LOW);
+  }
+};
+
+/* ---------- sound: the curve leaves the bud as a ribbon ---------- */
+const wave = $("#wave"), RIBS = 13;
+let shown = Array(10).fill(0), aim = shown, body = 0, drawing = null, lastSent = 0, W = 0, H = 0, x0 = 0, dx = 0, y0 = 0, UNIT = 21;
+const X = i => x0 + i * dx, Y = g => y0 - g * UNIT;
+const measure = () => {
+  W = innerWidth; H = innerHeight; x0 = W * .405; dx = (W - 84 - x0) / 9; y0 = H * .43; UNIT = H * .029;
+  wave.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  wave.innerHTML = BANDS.map((f, i) => `<line class="tick" x1="${X(i)}" x2="${X(i)}" y1="${Y(6)}" y2="${Y(-6)}"/><text x="${X(i)}" y="${Y(-6) + 26}">${f < 1000 ? f : f / 1000 + "k"}</text>`).join("")
+    + Array(RIBS).fill("<path/>").join("") + `<path id="line"/>` + BANDS.map((f, i) => `<circle class="dot" r="5.5" cx="${X(i)}" tabindex="-1" role="slider" aria-label="${f} hertz" aria-valuemin="-6" aria-valuemax="6" data-i="${i}"/>`).join("") + `<text class="now"/>`;
+  Object.assign($("#draw").style, { left: x0 - 24 + "px", top: Y(7) - 60 + "px", width: dx * 9 + 48 + "px", height: UNIT * 14 + "px" });
+};
+// Monotone cubic, so the line never overshoots what the buds were told.
+const curve = (y, from) => {
+  const n = y.length, d = y.slice(1).map((v, i) => v - y[i]), m = y.map((_, i) => i && i < n - 1 ? (d[i - 1] * d[i] > 0 ? 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) : 0) : (i ? d[n - 2] : d[0]));
+  let p = from ? `M${from[0]} ${from[1]}C${from[0] + (x0 - from[0]) * .42} ${from[1]} ${x0 - (x0 - from[0]) * .42} ${y[0] - m[0]} ${x0} ${y[0]}` : `M${x0} ${y[0]}`;
+  for (let i = 0; i < n - 1; i++) p += `C${X(i) + dx / 3} ${y[i] + m[i] / 3} ${X(i + 1) - dx / 3} ${y[i + 1] - m[i + 1] / 3} ${X(i + 1)} ${y[i + 1]}`;
+  return p;
+};
+let clock = 0;
+function ribbon(a, t) {
+  const dt = Math.min(.05, Math.max(0, t - clock)); clock = t;
+  const k = calmly ? 1 : 1 - Math.exp(-Math.max(dt, .008) * 11);
+  shown = shown.map((v, i) => drawing ? aim[i] : v + (aim[i] - v) * k);
+  body += ((S.bass ?? 0) * (S.switches?.[29] ? 1 : 0) - body) * k;
+  if (view !== "sound") return;
+  const tip = a.tip[0], ribs = wave.querySelectorAll("path:not(#line)"), line = shown.map(Y);
+  ribs.forEach((p, r) => {
+    const f = (r - (RIBS - 1) / 2) / ((RIBS - 1) / 2);     // -1 at the top edge, 1 at the bottom
+    // the ribbon breathes, and swells at the low end with BassWave
+    const ys = line.map((y, i) => y + f * (15 + 9 * Math.sin(t * .8 + i * .75 + f * 1.4) + 2.4 * body * Math.exp(-i * .55) + 3 * shown[i] * .5));
+    p.setAttribute("d", curve(ys, [tip[0], tip[1] + f * 7])); p.style.opacity = (.62 - .5 * Math.abs(f)).toFixed(2);
+  });
+  $("#line").setAttribute("d", curve(line, tip));
+  wave.querySelectorAll(".dot").forEach((c, i) => c.setAttribute("cy", line[i]));
+}
+const mine = () => (S.custom || []).find(c => c.id === S.eq);
+const freeName = () => { const used = new Set(S.custom.map(c => c.name)); let n = 1; while (used.has("My curve " + n)) n++; return "My curve " + n };
+const saveCurve = gains => { const c = mine(); send({ op: "curve", preset: { id: c?.id ?? 0, name: c?.name ?? freeName(), gains } }) };
+const at_ = e => [clamp(Math.round((e.clientX - x0) / dx), 0, 9), clamp(Math.round((y0 - e.clientY) / UNIT), -6, 6)];
+const stroke = (i, g) => {
+  const [pi, pg] = drawing.last, v = drawing.v;
+  // A fast stroke skips bands, so fill in the ones it crossed.
+  for (let k = pi; k !== i; k += Math.sign(i - pi)) if (k !== pi) v[k] = Math.round(pg + (g - pg) * (k - pi) / (i - pi));
+  v[i] = g; drawing.last = [i, g]; aim = [...v]; wave.classList.remove("fixed");
+  const now = wave.querySelector(".now"); now.textContent = (g > 0 ? "+" : g < 0 ? "−" : "") + Math.abs(g) + " dB"; now.setAttribute("x", X(i)); now.setAttribute("y", Y(g) - 22);
+  wave.querySelectorAll(".dot").forEach((c, k) => { c.setAttribute("r", k === i ? 9 : 5.5); c.setAttribute("aria-valuenow", aim[k]) });
+  if (mine() && performance.now() - lastSent > 200) { lastSent = performance.now(); saveCurve([...v]) } // hear it as you draw
+};
+$("#draw").onpointerdown = e => {
+  if (!mine() && S.custom?.length >= 3) return say("The buds hold three curves. Pick one to change, or delete one.");
+  const [i, g] = at_(e); drawing = { v: mine() ? [...mine().gains] : Array(10).fill(0), last: [i, g] };
+  $("#draw").setPointerCapture(e.pointerId); stroke(i, g);
+};
+$("#draw").onpointermove = e => { if (drawing) stroke(...at_(e)) };
+$("#draw").onpointerup = $("#draw").onpointercancel = () => { if (!drawing) return; const v = drawing.v; drawing = null; wave.querySelector(".now").textContent = ""; wave.querySelectorAll(".dot").forEach(c => c.setAttribute("r", 5.5)); saveCurve(v) };
+wave.onkeydown = e => {
+  const i = +e.target.dataset.i, by = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (!by || isNaN(i) || (!mine() && S.custom.length >= 3)) return;
+  e.preventDefault(); aim = aim.map((v, k) => k === i ? clamp(Math.round(v) + by, -6, 6) : Math.round(v)); saveCurve(aim);
+};
+$("#presets").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.id ? send({ op: "eq", id: +b.dataset.id }) : send({ op: "curve", preset: { id: 0, name: freeName(), gains: Array(10).fill(0) } }) };
+const fillRange = r => r.style.setProperty("--p", (r.value - r.min) / (r.max - r.min) * 100 + "%");
+const signed = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+const showSound = () => {
+  const c = mine(), all = [...BUILT.map((name, id) => ({ id, name })), ...S.custom];
+  const html = all.map(p => `<button role="radio" data-id="${p.id}">${esc(p.name)}</button>`).join("") + (S.custom.length < 3 ? `<button>New curve</button>` : "");
+  const box = $("#presets"); if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = `<i class="thumb"></i>` + html }
+  check($$("#presets [data-id]"), b => +b.dataset.id === S.eq); slide(box, box.querySelector("[aria-checked=true]"));
+  if (!drawing) { wave.classList.toggle("fixed", !c); aim = c ? c.gains : Array(10).fill(0) }
+  wave.querySelectorAll(".dot").forEach((d, i) => { d.tabIndex = view === "sound" ? 0 : -1; d.setAttribute("aria-valuenow", aim[i]) });
+  if (document.activeElement?.id !== "name") {
+    const words = c ? `<input id="name" value="${esc(c.name)}" maxlength="20" aria-label="Curve name" spellcheck="false"><p>Drag across the bands to shape it. You hear it as you draw.</p>`
+      : `<h1><span class="swap">${esc(BUILT[S.eq] ?? "Equalizer")}</span></h1><p>${S.custom.length < 3 ? "Tuned by OnePlus. Draw across the bands to start a curve of your own." : "Tuned by OnePlus. Pick one of your own curves to change it."}</p>`;
+    const w = $("#eqWords"); if (w.dataset.h !== words) {
+      w.dataset.h = words; w.innerHTML = words;
+      const n = $("#name"); if (n) { n.onchange = () => { const name = n.value.trim(), was = mine(); n.blur(); if (name && was && name !== was.name) send({ op: "curve", preset: { ...was, name } }) }; n.onkeydown = e => { if (e.key === "Enter") n.blur() } }
+    }
+    const tools = c ? `<button class="quiet" id="ab">Hold to compare</button><button class="quiet" id="drop">Delete</button>` : "";
+    const t = $("#eqTools"); if (t.dataset.h !== tools) { t.dataset.h = tools; t.innerHTML = tools }
+  }
+  const r = $("#bass"); if (!r.matches(":active")) r.value = S.bass ?? 0; fillRange(r); r.nextElementSibling.textContent = signed(+r.value);
+  $("#shooter").checked = S.gameSound === 3;
+};
+let held = null; // Hold to compare with Balanced; letting go anywhere brings your curve back.
+$("#eqTools").onpointerdown = e => { if (e.target.id === "ab") { held = S.eq; e.target.classList.add("held"); aim = Array(10).fill(0); send({ op: "eq", id: 0 }) } };
+$("#eqTools").onclick = e => { if (e.target.id === "drop") send({ op: "forget", id: S.eq }) };
+addEventListener("pointerup", () => { if (held != null) { const id = held; held = null; $("#ab")?.classList.remove("held"); send({ op: "eq", id }) } });
+$("#bass").oninput = e => { fillRange(e.target); e.target.nextElementSibling.textContent = signed(+e.target.value) };
+$("#bass").onchange = e => send({ op: "bass", level: +e.target.value });
+$("#shooter").onchange = e => send({ op: "gameSound", kind: e.target.checked ? 3 : 0 });
+document.addEventListener("change", e => { const id = e.target.dataset?.sw; if (id) send({ op: "switch", id: +id, on: e.target.checked }) });
+
+/* ---------- touch: the bud acts out the gesture you are looking at ---------- */
+const FN = { 0: "Nothing", 1: "Play or pause", 3: "Voice assistant", 5: "Previous track", 6: "Next track", 7: "Volume", 8: "Noise mode", 10: "Skip tracks", 17: "Game mode" };
+const ACTS = [[1, "Tap", [1, 0]], [2, "Double tap", [1, 5, 6, 3, 17, 0]], [3, "Triple tap", [5, 6, 3, 17, 0]], [4, "Hold", [8, 3, 17, 0]], [5, "Slide", [7, 10, 0]]];
+const showTouch = () => {
+  const dev = side + 1, of = a => S.gestures.find(g => g.dev === dev && g.act === a && g.button !== 6);
+  check($$("#side [data-side]"), b => +b.dataset.side === side); slide($("#side"), $(`#side [data-side="${side}"]`));
+  swap($("#actName"), ACTS.find(a => a[0] === act)[1]);
+  swap($("#actNote"), side ? "On the right bud." : "On the left bud.");
+  const list = $("#gestures");
+  if (!list.children.length) list.innerHTML = ACTS.map(([a, n]) => `<div class="act" data-act="${a}"><button class="row"><b>${n}</b><span class="val"></span></button><div class="more"><div><div class="in" role="radiogroup" aria-label="${n}"></div></div></div></div>`).join("");
+  for (const [a, , fns] of ACTS) {
+    const box = $(`.act[data-act="${a}"]`), g = of(a), on = a === act;
+    box.classList.toggle("on", on); box.querySelector(".row").setAttribute("aria-expanded", on); box.querySelector(".more>div").inert = !on;
+    box.querySelector(".val").textContent = g ? FN[g.fn] ?? "Other" : "Not on this bud";
+    const html = g ? [...new Set([...fns, g.fn])].map(f => `<button class="pill" role="radio" data-fn="${f}">${FN[f] ?? "Other"}</button>`).join("") + (a === 4 && g.fn === 8 ? `<span class="hint">Each hold steps to the next of these</span>` + [[2, "Noise cancelling"], [4, "Transparency"], [1, "Off"]].map(([v, n]) => `<button class="pill" role="checkbox" data-bit="${v}">${n}</button>`).join("") : "") : "";
+    const in_ = box.querySelector(".in"); if (in_.dataset.h !== html) { in_.dataset.h = html; in_.innerHTML = html }
+    check([...in_.querySelectorAll("[data-fn]")], b => +b.dataset.fn === g.fn); check([...in_.querySelectorAll("[data-bit]")], b => !!(S.cycle & b.dataset.bit));
+  }
+};
+$("#gestures").onclick = e => {
+  const box = e.target.closest(".act"), p = e.target.closest(".pill");
+  if (p?.dataset.fn) send({ op: "gesture", dev: side + 1, act, fn: +p.dataset.fn });
+  else if (p) send({ op: "cycle", mask: S.cycle ^ +p.dataset.bit });
+  else if (box) { act = +box.dataset.act; show() }
+};
+$("#side").onclick = e => { const b = e.target.closest("button"); if (b) { side = +b.dataset.side; show() } };
+
+/* ---------- app rules ---------- */
+const opt = (v, t, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
+const drawRules = () => {
+  $("#rules").innerHTML = (rules.length ? `<div class="rule head"><span>App</span><span>Noise</span><span>Equalizer</span><span>Game mode</span></div>` : `<p class="row" style="color:var(--soft)">Nothing here yet. Open an app, then add it.</p>`) + rules.map((r, i) => `<div class="rule" data-i="${i}">
+    <select data-k="app" aria-label="App">${[...new Set([r.app, ...apps])].map(a => opt(a, a, a === r.app)).join("")}</select>
+    <select data-k="noise" aria-label="Noise">${opt("", "Leave it", !r.noise)}${Object.entries(NOISE).map(([k, n]) => opt(k, n[0], k === r.noise)).join("")}</select>
+    <select data-k="eq" aria-label="Equalizer">${opt("", "Leave it", !r.eq)}${[...new Set([...BUILT, ...(S.custom || []).map(c => c.name), ...(r.eq ? [r.eq] : [])])].map(n => opt(n, n, n === r.eq)).join("")}</select>
+    <select data-k="game" aria-label="Game mode">${opt("", "Leave it", r.game == null)}${opt("on", "On", r.game === true)}${opt("off", "Off", r.game === false)}</select>
+    <button class="x" aria-label="Remove ${esc(r.app)}"><svg viewBox="0 0 12 12"><path d="M1 1l10 10M11 1L1 11"/></svg></button></div>`).join("");
+};
+const keep = () => { drawRules(); send({ op: "rules", rules }) };
+$("#rules").onchange = e => { const r = rules[e.target.closest(".rule").dataset.i], k = e.target.dataset.k, v = e.target.value; r[k] = k === "game" ? (v ? v === "on" : null) : v || null; keep() };
+$("#rules").onclick = e => { const x = e.target.closest(".x"); if (x) { rules.splice(x.closest(".rule").dataset.i, 1); keep() } };
+$("#add").onclick = () => {
+  const a = apps.find(a => !rules.some(r => r.app === a));
+  if (!a) return say("Open the app first, then add it here.");
+  rules.push({ app: a, noise: "max", eq: null, game: null }); keep();
+};
+
+/* ---------- the buds themselves ---------- */
+const SETS = [[4, "Auto-pause", "Music stops when you take a bud out"], [40, "Game mode", "The buds' own setting for games"], [6, "Low latency", "Less delay between picture and sound"], [17, "Two devices", ""], [55, "Swift Pair", "Windows offers to connect when the case opens nearby"]];
+$("#sets").innerHTML = SETS.map(([id, n, t]) => `<label class="row"><span>${n}<small>${t}</small></span><input type="checkbox" role="switch" class="sw" data-sw="${id}"></label>`).join("")
+  + `<div class="row"><span>Pop-ups<small>At the top of the screen while earmark is out of sight</small></span><select id="popups" aria-label="Pop-ups" style="width:140px;flex:none">${[["loud", "With sound"], ["silent", "Silent"], ["off", "Off"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>`
+  + `<div class="row"><span>Voice prompts<small>How loud the buds speak</small></span><span style="display:flex;gap:14px;align-items:center"><input type="range" id="prompt" min="1" max="10" aria-label="Voice prompt volume"><output></output></span></div>`
+  + `<div class="row"><span>Find them<small>Plays a rising tone. Take them out of your ears first</small></span><button class="quiet" id="ring">Ring</button></div>`;
+$("#popups").onchange = e => send({ op: "popups", mode: e.target.value });
+$("#prompt").oninput = e => { fillRange(e.target); e.target.nextElementSibling.textContent = e.target.value };
+$("#prompt").onchange = e => send({ op: "prompt", level: +e.target.value });
+$("#ring").onclick = () => { ringing = !ringing; send({ op: "ring", on: ringing }); show() };
+$("#finish").onclick = e => { const b = e.target.closest("button"); if (b) { paint(b.dataset.finish); send({ op: "finish", name: finish }) } };
+const paint = f => { finish = f in FINISH ? f : "gray"; stage?.finish(finish); check($$("#finish button"), b => b.dataset.finish === finish); slide($("#finish"), $(`#finish [data-finish=${finish}]`)) };
+const showBuds = () => {
+  $("#about").textContent = [S.codec && `Playing over ${S.codec}`, S.firmware && `firmware ${S.firmware}`].filter(Boolean).join(", ") + ".";
+  $$("[data-sw]").forEach(b => b.checked = !!S.switches[b.dataset.sw]);
+  $(`[data-sw="17"]`).closest(".row").querySelector("small").textContent = S.hosts.filter(h => h.connected).sort((a, b) => !!b.thisPc - !!a.thisPc).map(h => h.thisPc ? "This PC" : h.name).join(" and ") || "Stay connected to two at once";
+  const r = $("#prompt"); if (!r.matches(":active")) r.value = S.promptVolume ?? 5; fillRange(r); r.nextElementSibling.textContent = r.value;
+  $("#ring").textContent = ringing ? "Stop" : "Ring"; $("#ring").classList.toggle("held", ringing);
+  slide($("#finish"), $("#finish [aria-checked=true]"));
+};
+
+/* ---------- putting it together ---------- */
+const show = () => {
+  document.body.classList.toggle("away", !S.connected);
+  $$("section").forEach(s => { const on = s.id === (S.connected ? view : "away"); s.classList.toggle("on", on); s.inert = !on });
+  if (S.connected) { showNoise(); showSound(); showTouch(); showBuds() }
+  pose();
+};
+const follow = (a, t) => {
+  // each number floats on the surface of its charge, tied to it by a hairline
+  if (view === "noise" && S.connected) {
+    const seated = [1, 2].some(k => !S.ears[k].out), H = innerHeight, ys = [];
+    for (const k of [1, 2, 3]) {
+      const n = $("#tag" + k), left = k === 1, s = left ? -1 : 1, [mx, my] = a.marks[k - 1], digits = n.querySelector("i"), g = $("#leads").children[k - 1];
+      const seen = fit[k - 1] || (k === 3 && (!seated || !digits)) ? 0 : 1;
+      const x = left ? Math.max(mx - 74, 150) : Math.min(mx + 74, innerWidth - 150), y = ys[k - 1] = clamp(my, left ? 258 : 130, H - 190);
+      if (k === 3 && y < ys[1] + 96) ys[2] = Math.min(ys[1] + 96, H - 176);
+      const Y = ys[k - 1];
+      if (digits) { const v = Math.round(a.full[k - 1] * 100); if (digits.textContent !== "" + v) digits.textContent = v }
+      n.style.transform = `translate(${left ? x - 170 : x}px,${Y - 60}px)`; n.style.opacity = g.style.opacity = seen;
+      g.children[0].setAttribute("d", `M${mx} ${my}L${mx + 22 * s} ${Y}H${x - 12 * s}`); g.children[1].setAttribute("cx", mx); g.children[1].setAttribute("cy", my);
+    }
+  }
+  ribbon(a, t);
+};
+const got = m => {
+  if (m.type === "state") { const was = S.connected, before = S.ears; S = m.state;
+    if (was && S.connected && view === "noise" && !calmly) for (const k of [1, 2]) if (S.ears[k].out && S.ears[k].worn !== before[k].worn) moment(k - 1, S.ears[k].worn);
+    if (held == null || !S.connected) show(); if (!was && S.connected) go(view) }
+  if (m.type === "said") { ringing = false; say(m.text); show() }
+  if (m.type === "rules") { rules = m.rules; apps = m.apps; if (m.finish) paint(m.finish); if (m.popups) $("#popups").value = m.popups; drawRules() }
+  if (m.type === "front") stage?.front(m.on);
+};
+if (host) {
+  host.addEventListener("message", e => got(JSON.parse(e.data)));
+  // Windows puts the focus on the first tab when the window opens; nobody asked for that outline
+  addEventListener("focus", () => setTimeout(() => { if (document.activeElement === $("nav button")) document.activeElement.blur() }));
+}
+else { addEventListener("focus", () => stage?.front(true)); addEventListener("blur", () => stage?.front(false)) }
+
+/* Opened in a normal browser there are no buds, so act like some: for working on the look. */
+const fake = { connected: true, codec: "AAC", firmware: "158.158.105", ears: { 1: { level: 84, worn: true, out: true }, 2: { level: 61, worn: true, out: true }, 3: { level: 72 } }, noise: "max", cycle: 6, eq: 4, bass: 2, gameSound: 3, promptVolume: 6, switches: { 4: true, 6: true, 17: true, 55: true, 27: false, 29: true, 40: false }, custom: [{ id: 4, name: "Night bus", gains: [5, 4, 2, 0, -2, -1, 1, 3, 4, 2] }], hosts: [{ name: "Phone", connected: true }, { name: "PC", connected: true, thisPc: true }], gestures: [[1, 1, 0], [1, 2, 6], [1, 3, 5], [1, 4, 8], [1, 5, 7], [2, 1, 0], [2, 2, 1], [2, 3, 6], [2, 4, 8], [2, 5, 7]].map(([dev, act, fn]) => ({ dev, button: 1, act, fn })) };
+function demo(m) {
+  if (m.op === "hello") got({ type: "rules", rules: [{ app: "valorant", noise: "max", eq: "Bass", game: true }, { app: "Zoom", noise: "clear", eq: null, game: null }], apps: ["Discord", "Spotify", "Zoom"] });
+  if (m.op === "noise") { fake.noise = m.mode; fake.smartLevel = "mid" }
+  if (m.op === "switch") fake.switches[m.id] = m.on;
+  if (m.op === "eq") fake.eq = m.id;
+  if (m.op === "bass") fake.bass = m.level;
+  if (m.op === "cycle") fake.cycle = m.mask;
+  if (m.op === "gameSound") fake.gameSound = m.kind;
+  if (m.op === "prompt") fake.promptVolume = m.level;
+  if (m.op === "gesture") fake.gestures.find(g => g.dev === m.dev && g.act === m.act).fn = m.fn;
+  if (m.op === "curve") { if (!m.preset.id) { m.preset.id = Math.max(3, ...fake.custom.map(c => c.id)) + 1; fake.custom.push(m.preset) } else fake.custom = fake.custom.map(c => c.id === m.preset.id ? m.preset : c); fake.eq = m.preset.id }
+  if (m.op === "forget") { fake.custom = fake.custom.filter(c => c.id !== m.id); fake.eq = 0 }
+  got({ type: "state", state: structuredClone(fake) });
+}
+
+measure(); addEventListener("resize", () => { measure(); show() });
+fetch("buds.bin").then(r => r.arrayBuffer()).then(b => {
+  stage = Stage($("#stage"), b);
+  pose(); paint(finish); stage.still();                    // the closed case is the first thing you see
+  stage.start(follow);
+}).catch(e => say("The 3D view couldn't start: " + e.message)).finally(() => { go(view); setTimeout(() => send({ op: "hello" }), host ? 0 : 500) });
+</script>
+</body>
+</html>

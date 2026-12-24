@@ -1,0 +1,22 @@
+// Every pop-up in every state: does it play, and does its text fit? Open pop.html through a local server and run in its console:
+// await (0, eval)(await (await fetch("pop.check.js")).text())
+(async () => {
+  const e = (level, out, worn, charging) => ({ level, out: !!out, worn: !!worn, charging: !!charging });
+  const W = (l, r, c, x = {}) => ({ ears: { 1: l, 2: r, 3: c }, noise: 'max', smartLevel: 'mid', bass: 2, switches: { 4: true, 27: true, 29: true, 40: true }, ...x });
+  const on = W(e(100, 1, 1), e(100, 1, 1), e(null)), off = { ...on, switches: {} }, chg = W(e(100, 0, 0, 1), e(100, 0, 0, 1), e(100, 0, 0, 1)), one = i => W(e(100, i === 0, i === 0), e(100, i === 1, i === 1), e(100)), low = W(e(10, 1, 1), e(20, 1, 1), e(20));
+  const L = [], add = (n, s, m) => L.push([n, s, m]), modes = ['off', 'clear', 'low', 'mid', 'max', 'smart'];
+  for (const [n, s] of Object.entries({ on, off, chg, one0: one(0), one1: one(1), low }))
+    for (const kind of ['link', 'gone', 'in', 'out', 'case', 'full', 'low']) for (const side of kind === 'full' || kind === 'low' ? [0, 1, 2, 3] : [0, 1, 2]) for (const noise of kind === 'in' ? modes : ['max']) add(`${kind} ${side} ${n} ${noise}`, { ...s, noise }, { kind, side });
+  for (const kind of ['game', 'space', 'bass']) for (const s of [on, off]) for (const x of [{}, { app: '' }, { app: 'valorant' }, { app: 'Visual Studio Code', also: ['noise', 'Bass'] }]) add(`${kind} ${s === on ? 'on' : 'off'} ${JSON.stringify(x)}`, s, { kind, side: 2, ...x });
+  for (const noise of modes) for (const x of [{}, { app: '' }, { app: 'valorant' }]) add(`noise ${noise} ${JSON.stringify(x)}`, { ...on, noise }, { kind: 'noise', side: 2, ...x });
+  for (const name of ['Balanced', 'Bass', 'Serenade', 'Night bus', 'My very long curve name for the train']) add('eq', on, { kind: 'eq', side: 2, name });
+  const cut = [], broke = []; loud = false;
+  for (const [n, s, m] of L) {
+    state = structuredClone(s); up = false; now = null; $('#words').classList.remove('on');
+    try { play(m); } catch (x) { broke.push(n + ': ' + x.message); continue; }
+    await new Promise(r => setTimeout(r, 6));
+    for (const q of ['p', 'h1']) { const t = $(q), c = t.querySelector('i:last-child') ?? t; const r = new Range(); r.selectNodeContents(c); const need = r.getBoundingClientRect().width, has = c.getBoundingClientRect().width; if (t.textContent && need > has + .05) cut.push(`${n} | "${t.textContent}" ${need.toFixed(1)}>${has.toFixed(1)}`); }
+  }
+  timers.forEach(clearTimeout); clearTimeout(closing);
+  return JSON.stringify({ tested: L.length, broke, cut: cut.length, first: cut.slice(0, 60) }, null, 1);
+})()
