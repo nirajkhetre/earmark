@@ -499,7 +499,7 @@ function Stage(canvas, buffer, set) {
     gl.bindVertexArray(null);
 
     // where things ended up on screen, for labels
-    anchors = { left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tools: T.map(m => onScreen([m[12], floorY, m[14]])), tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))) };
+    anchors = { left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tools: T.map(m => onScreen([m[12], floorY, m[14]])), tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))), rim: onScreen(at(B[0].m, [-22, CUP[1], -10])) };
   }
 
   /** Acts out a gesture in light on the stem: taps, a hold, or a slide. */
@@ -553,7 +553,7 @@ function Stage(canvas, buffer, set) {
     still() { for (const s of springs) s.jump([...s.to]); draw(); return anchors; },
     /** Puts on another design: own, common or phones. The first time it needs the file. */
     dress(name, buffer) {
-      kits[name] ??= read(buffer); kit = name; form = kits[name].info; Object.assign(mesh, kits[name].mesh); this.finish(this.worn ?? 'gray'); S.skin.jump([...S.skin.to]);
+      kits[name] ??= read(buffer); kit = name; form = kits[name].info; Object.assign(mesh, kits.own.mesh, kits[name].mesh); this.finish(this.worn ?? 'gray'); S.skin.jump([...S.skin.to]);
       if (name === 'phones') for (const s of [...S.buds.flatMap(b => [b.p, b.r]), ...S.out]) s.jump([...s.to]);   // never seen in two halves
       wake();
     },
@@ -584,6 +584,15 @@ function Stage(canvas, buffer, set) {
     gesture(side, kind) { act = kind ? { side, kind, t: 0, tap: 0, slide: -2 } : null; if (!kind) S.touch.set(0); wake(); },
   };
 }
+
+/** A smooth line through the points y, dx apart from x0 on, that leaves from one place and arrives at another. */
+const strand = (y, from, to, x0, dx) => {
+  const X = i => x0 + i * dx, n = y.length, d = y.slice(1).map((v, i) => v - y[i]), m = y.map((_, i) => i && i < n - 1 ? (d[i - 1] * d[i] > 0 ? 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) : 0) : (i ? d[n - 2] : d[0]));
+  let p = from ? `M${from[0]} ${from[1]}C${from[0] + (x0 - from[0]) * .42} ${from[1]} ${x0 - (x0 - from[0]) * .42} ${y[0] - m[0]} ${x0} ${y[0]}` : `M${x0} ${y[0]}`;
+  for (let i = 0; i < n - 1; i++) p += `C${X(i) + dx / 3} ${y[i] + m[i] / 3} ${X(i + 1) - dx / 3} ${y[i + 1] - m[i + 1] / 3} ${X(i + 1)} ${y[i + 1]}`;
+  if (to) { const x = X(n - 1), e = y[n - 1]; p += `C${x + (to[0] - x) * .42} ${e + m[n - 1]} ${to[0] - (to[0] - x) * .42} ${to[1]} ${to[0]} ${to[1]}`; }
+  return p;
+};
 
 /** Shows the buds' own shape, the common one for models that have none here, or headphones. */
 const kits = {};

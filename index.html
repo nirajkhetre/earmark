@@ -4,23 +4,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>earmark: OnePlus, OPPO, realme and Nothing earbuds on Windows</title>
-<meta name="description" content="Control OnePlus, OPPO, realme, Nothing and CMF earbuds from your PC: noise cancelling, equalizer, touch, battery. A free HeyMelody and Nothing X alternative.">
+<title>earmark: get more from any headphones on Windows</title>
+<meta name="description" content="Every song tuned as it plays, louder without clipping, live battery and pop-ups. Free and open source, for any Bluetooth earbuds or headphones.">
 <link rel="canonical" href="https://nirajkhetre.github.io/earmark/">
 <link rel="icon" href="earmark.ico">
 <meta name="theme-color" content="#eceeef">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="earmark">
-<meta property="og:title" content="earmark: control OnePlus, OPPO, realme, Nothing and CMF earbuds from Windows">
-<meta property="og:description" content="Noise cancelling, equalizer, touch controls and battery on your PC. Free, open source and unofficial. Try it in your browser.">
+<meta property="og:title" content="earmark: your headphones can do more">
+<meta property="og:description" content="Every song tuned as it plays, a live battery and pop-ups, on Windows. For any Bluetooth earbuds or headphones. Free and open source. Try it in your browser.">
 <meta property="og:url" content="https://nirajkhetre.github.io/earmark/">
 <meta property="og:image" content="https://nirajkhetre.github.io/earmark/docs/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="earmark: your earbuds, at home on Windows">
+<meta property="og:image:alt" content="earmark: your headphones can do more">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that controls OnePlus, OPPO, realme, Nothing and CMF earbuds: noise cancelling, equalizer, touch controls, game mode and battery. Any other headphones show a live battery. An unofficial HeyMelody, realme Link and Nothing X alternative for PC.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.4.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/sound.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that gets more out of any Bluetooth earbuds or headphones: it tunes every song as it plays, makes quiet ones louder without clipping, and shows their battery live. For 149 models it also controls noise cancelling, equalizer and touches.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.5.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/music.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
 </script>
 <link rel="preload" href="buds.bin" as="fetch" crossorigin>
 <style>
@@ -53,13 +53,18 @@ header .get{height:38px;padding:0 18px;font-size:14px}
 #stage.live{opacity:1}
 #stage:active{cursor:grabbing}
 .poster{object-fit:cover}
+#tune{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;pointer-events:none;opacity:0;transition:opacity .3s}
+#tune.on{opacity:1;transition:opacity .8s .35s}
+#tune path{fill:none;stroke-width:1.5;stroke-linecap:round}
+#tune .line{stroke:var(--ink);stroke-width:2.6}
+#tune circle{fill:#fff;stroke:var(--ink);stroke-width:2}
 
 .act{position:relative;height:135vh;pointer-events:none}
 .act:first-of-type{height:115vh}
 .words{position:sticky;top:0;min-height:100vh;min-height:100svh;padding:76px 0 30px var(--edge);width:47%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .words>*{pointer-events:auto;position:relative}
 .words::before{content:"";position:absolute;inset:12% -4% 8% 0;background:radial-gradient(closest-side,#e7e9eaf2 45%,#e7e9ea00);opacity:0;transition:opacity .6s}
-[data-act=noise].on .words::before,[data-act=ear].on .words::before,[data-act=pops].on .words::before{opacity:1}
+[data-act=music].on .words::before,[data-act=noise].on .words::before,[data-act=ear].on .words::before,[data-act=pops].on .words::before{opacity:1}
 .words p{margin-top:24px;max-width:44ch;font-size:clamp(17px,1.3vw,20px);color:var(--soft)}
 .js .words>*{opacity:0;transform:translateY(22px);transition:opacity .3s,transform .4s}
 .js .on .words>*{opacity:1;transform:none;transition:opacity .7s var(--go) calc(.08s + var(--n,0)*.07s),transform .9s var(--go) calc(.08s + var(--n,0)*.07s)}
@@ -94,6 +99,8 @@ input[type=range]::-moz-range-thumb{border:0;width:26px;height:26px;border-radiu
 /* below the scenes, plain paper */
 .sheet{position:relative;z-index:2;background:var(--paper);padding:clamp(90px,12vw,170px) var(--edge)}
 .sheet+.sheet{padding-top:0}
+h3{margin-top:72px;font:600 clamp(24px,2.2vw,32px)/1.2 var(--show);letter-spacing:-.025em}
+h3+p{margin-top:10px;color:var(--soft);max-width:56ch}h3~dl{margin-top:32px}
 .lead{max-width:56ch;margin-top:22px;color:var(--soft);font-size:clamp(17px,1.3vw,20px)}
 #window{position:relative;width:min(1120px,100%);aspect-ratio:1120/720;margin:56px auto 0;border-radius:14px;overflow:hidden;background:var(--paper);box-shadow:0 0 0 1px #14171a1a,0 2px 6px #14171a14,0 40px 90px -20px #14171a3d}
 #window iframe{width:1120px;height:720px;border:0;transform-origin:0 0;display:block}
@@ -130,7 +137,6 @@ footer nav{display:flex;gap:24px}
   body{font-size:16px}
   header a:not(.get,.name){display:none}
   .seg label{padding:0 11px;font-size:14px}
-  [data-seg=finish]{display:none}
   .key{height:44px;padding:0 16px;font-size:14px}.keys{gap:8px}
   #window{aspect-ratio:1400/900}#window iframe{display:none}#window img{display:block}
   dl div,ol{grid-template-columns:1fr}
@@ -142,13 +148,14 @@ footer nav{display:flex;gap:24px}
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
-<picture><source media="(max-aspect-ratio:1/1)" srcset="docs/hero-tall.webp"><img class="poster" src="docs/hero.webp" alt="OnePlus Nord Buds 4 Pro hovering over their open charging case" fetchpriority="high"></picture>
+<picture><source media="(max-aspect-ratio:1/1)" srcset="docs/hero-tall.webp"><img class="poster" src="docs/hero.webp" alt="A pair of black over-ear headphones, their battery showing as light that fills both cups" fetchpriority="high"></picture>
 <canvas id="stage" aria-hidden="true"></canvas>
+<svg id="tune" aria-hidden="true"></svg>
 
 <header>
   <a class="name" href="#top">earmark</a>
   <a href="#app">Try it</a>
-  <a href="#earbuds">Earbuds</a>
+  <a href="#earbuds">Headphones</a>
   <a href="#questions">Questions</a>
   <a href="https://github.com/nirajkhetre/earmark">GitHub</a>
   <a class="get" href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download</a>
@@ -156,46 +163,54 @@ footer nav{display:flex;gap:24px}
 
 <main>
 <section class="act on" data-act="hero" id="top"><div class="words">
-  <h1>OnePlus, OPPO, realme and Nothing earbuds, at home on Windows.</h1>
-  <p>Their own apps only run on phones. earmark brings the noise cancelling, equalizer, touch controls and battery of your earbuds to your PC.</p>
+  <h1>Your headphones can do more.</h1>
+  <p>earmark tunes every song on its way to them, makes quiet ones louder, and shows their battery and what they are doing right on your PC. Keep the pair you love, and get more out of it.</p>
   <div class="do">
     <a class="get" href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download for Windows</a>
-    <fieldset class="seg" data-seg="finish"><i class="thumb"></i>
-      <label><input type="radio" name="finish" value="gray" checked>Radiant Gray</label><label><input type="radio" name="finish" value="black">Raven Black</label></fieldset>
+    <fieldset class="seg" data-seg="form"><i class="thumb"></i>
+      <label><input type="radio" name="form" value="phones" checked>Headphones</label><label><input type="radio" name="form" value="common">Earbuds</label></fieldset>
   </div>
-  <p class="fine">Free, open source, unofficial. Windows 10 and 11.</p>
+  <p class="fine">Free and open source. Any Bluetooth pair, on Windows 10 and 11.</p>
+</div></section>
+
+<section class="act" data-act="music"><div class="words">
+  <h2>Every song gets its own sound.</h2>
+  <p>earmark listens to what plays in Spotify, YouTube or any other player, and shapes it on its way to your ears. <span class="say" id="tuned" aria-live="polite">A thin song gets its deep bass back.</span></p>
+  <div class="do"><fieldset class="seg" data-seg="song"><i class="thumb"></i>
+    <label><input type="radio" name="song" value="thin" checked>Thin</label><label><input type="radio" name="song" value="boomy">Boomy</label><label><input type="radio" name="song" value="harsh">Harsh</label><label><input type="radio" name="song" value="fine">Just right</label></fieldset></div>
+  <p class="fine">It happens by itself, song by song. No login, and nothing leaves your PC.</p>
+</div></section>
+
+<section class="act" data-act="case"><div class="words">
+  <h2>See the charge, not just a number.</h2>
+  <p>Your headphones, or each bud and the case, fill up to the level they report. <span class="say" id="charged" aria-live="polite">Drag it and see.</span></p>
+  <div class="charge"><output id="percent" for="charge">72<small>%</small></output><input type="range" id="charge" min="0" max="100" value="72" aria-label="Battery level"></div>
 </div></section>
 
 <section class="act" data-act="models"><div class="words">
-  <h2>149 models. And all the others.</h2>
-  <p>OnePlus, OPPO, realme, Nothing and CMF get the modes, sounds and touches they have. Any other earbuds or headphones get a live battery and the same pop-ups.</p>
+  <h2>149 models do even more.</h2>
+  <p>They hand their own controls to your PC as well: noise cancelling, equalizer, touches and more. earmark works out what your pair can do, and shows only that.</p>
   <div class="do"><fieldset class="seg" data-seg="model"><i class="thumb"></i>
-    <label><input type="radio" name="model" value="own">Nord Buds 4 Pro</label><label><input type="radio" name="model" value="common" checked>Other earbuds</label><label><input type="radio" name="model" value="phones">Headphones</label></fieldset></div>
-  <p class="fine">Tested on a real pair of Nord Buds 4 Pro so far. <a href="#earbuds">See what yours can do</a></p>
+    <label><input type="radio" name="model" value="common" checked>Earbuds</label><label><input type="radio" name="model" value="phones">Headphones</label><label><input type="radio" name="model" value="own">Nord Buds 4 Pro</label></fieldset></div>
+  <p class="fine">Tested on a real pair of Nord Buds 4 Pro so far. <a href="#earbuds">See if yours is one of them</a></p>
 </div></section>
 
 <section class="act" data-act="noise"><div class="words">
   <h2>Choose how much you hear.</h2>
-  <p>Up to three levels of noise cancelling, a smart one, or transparency. <span class="say" id="level" aria-live="polite">For streets, trains and planes.</span></p>
+  <p>Where your pair allows it: up to three levels of noise cancelling, a smart one, or transparency. <span class="say" id="level" aria-live="polite">For streets, trains and planes.</span></p>
   <div class="do"><fieldset class="seg" data-seg="noise"><i class="thumb"></i>
     <label><input type="radio" name="noise" value="clear">Transparency</label><label><input type="radio" name="noise" value="off">Off</label><label><input type="radio" name="noise" value="low">Low</label><label><input type="radio" name="noise" value="mid">Medium</label><label><input type="radio" name="noise" value="max" checked>Max</label></fieldset></div>
 </div></section>
 
 <section class="act" data-act="ear"><div class="words">
   <h2>Take one out. It notices.</h2>
-  <p>earmark knows which bud is in an ear, which is out and which is in the case, and shows it the moment it happens. Auto-pause stops the music for you.</p>
+  <p>With buds that can tell, earmark knows which one is in an ear, which is out and which is in the case, and shows it the moment it happens. Auto-pause stops the music for you.</p>
   <div class="do"><button class="key" id="wear" type="button">Take it out</button></div>
-</div></section>
-
-<section class="act" data-act="case"><div class="words">
-  <h2>See the charge, not just a number.</h2>
-  <p>Each bud and the case fill up to their real level. <span class="say" id="charged" aria-live="polite">Drag it and see.</span></p>
-  <div class="charge"><output id="percent" for="charge">72<small>%</small></output><input type="range" id="charge" min="0" max="100" value="72" aria-label="Battery level"></div>
 </div></section>
 
 <section class="act" data-act="touch"><div class="words">
   <h2>Your taps, your rules.</h2>
-  <p>Set what each gesture does, separately for the left and the right bud: play, skip, volume, noise control, game mode or nothing at all.</p>
+  <p>On supported buds, set what each gesture does, separately for the left and the right: play, skip, volume, noise control, mute your PC's microphone, or nothing at all.</p>
   <div class="do"><fieldset class="seg" data-seg="gesture"><i class="thumb"></i>
     <label><input type="radio" name="gesture" value="1">Tap</label><label><input type="radio" name="gesture" value="2" checked>Double</label><label><input type="radio" name="gesture" value="3">Triple</label><label><input type="radio" name="gesture" value="hold">Hold</label><label><input type="radio" name="gesture" value="slide">Slide</label></fieldset></div>
 </div></section>
@@ -211,42 +226,52 @@ footer nav{display:flex;gap:24px}
 
 <section class="sheet" id="app">
   <h2>The real window, running right here.</h2>
-  <p class="lead wide">This is the app itself with a made-up pair of buds. Open Sound and draw a curve, change a double tap, or add a rule for a game. Nothing gets installed.</p>
-  <p class="lead slim">On a computer you can use the app right on this page, with a made-up pair of buds.</p>
-  <div id="window"><iframe title="earmark, running with made-up buds"></iframe><img src="docs/sound.webp" alt="The ten-band equalizer in earmark, drawn as a curve that leaves the bud" loading="lazy" width="1400" height="900"></div>
+  <p class="lead wide">This is the app itself with a made-up pair of earbuds. Open Music and bend a song, draw a curve under Sound, or add a rule for a game. Nothing gets installed.</p>
+  <p class="lead slim">On a computer you can use the app right on this page, with a made-up pair of earbuds.</p>
+  <div id="window"><iframe title="earmark, running with made-up buds"></iframe><img src="docs/music.webp" alt="The Music page of earmark: a song on its way to the earbud, shaped by a ten-band curve" loading="lazy" width="1400" height="900"></div>
 </section>
 
 <section class="sheet">
-  <h2>What it controls</h2>
+  <h2>What you get</h2>
+  <h3>With any Bluetooth pair</h3>
   <dl>
-    <div><dt>Noise control</dt><dd>Low, Medium, Max, Smart, Off and Transparency. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> flips between noise cancelling and transparency from any app.</dd></div>
-    <div><dt>Equalizer</dt><dd>Balanced, Bass and Serenade, plus up to three ten-band curves you draw yourself. They are saved on the buds, so your phone plays them too. BassWave, 3D audio and shooter sound are here as well.</dd></div>
-    <div><dt>Rules for each app</dt><dd>Max noise cancelling and game mode for a game, transparency for a call. The buds follow the app in front, and go back when you leave it. Make the same choice in an app three times, and earmark offers to remember it.</dd></div>
+    <div><dt>Every song, tuned</dt><dd>earmark hears where a song is boomy, thin or harsh, and evens it out. It remembers each one, and you can draw your own curve for any of them. A song that is balanced already stays as it is.</dd></div>
+    <div><dt>Louder, without clipping</dt><dd>Players turn loud songs down. earmark can give that back, up to 6 dB, or keep every song about equally loud.</dd></div>
+    <div><dt>Full at low volume</dt><dd>Ears lose bass first when it's quiet. earmark gives some of it back as you turn the volume down.</dd></div>
+    <div><dt>Battery you can see</dt><dd>The level your headphones report, as light that fills them. With Google Fast Pair that is each bud and the case, and a button that makes them ring.</dd></div>
+    <div><dt>Pop-ups</dt><dd>Connected, low, full or gone: a small card drops in, each with its own sound, and leaves again. It stays away from full-screen games.</dd></div>
+    <div><dt>Private by design</dt><dd>No account, no tracking, no driver. Nothing about you or your music leaves your PC.</dd></div>
+  </dl>
+  <h3>With 149 supported models, also</h3>
+  <dl>
+    <div><dt>Noise control</dt><dd>Every mode your pair has, such as Low, Medium, Max, Smart, Off and Transparency. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> flips between noise cancelling and transparency from any app.</dd></div>
+    <div><dt>Equalizer</dt><dd>The sounds they come with, plus up to three ten-band curves you draw yourself. They are saved on the buds, so your phone plays them too.</dd></div>
+    <div><dt>Rules for each app</dt><dd>Max noise cancelling and game mode for a game, transparency for a call. Your pair follows the app in front, and goes back when you leave it. Make the same choice in an app three times, and earmark offers to remember it.</dd></div>
     <div><dt>Touch controls</dt><dd>Tap, double tap, triple tap, hold and slide, set for each bud. A tap or a hold can also mute the PC's microphone, take a screenshot, lock the PC, open an app or press keys.</dd></div>
-    <div><dt>Two devices</dt><dd>See whether the buds are playing the PC or the phone. A pop-up tells you when they switch.</dd></div>
+    <div><dt>Two devices</dt><dd>See whether your headphones are playing the PC or the phone. A pop-up tells you when they switch.</dd></div>
     <div><dt>Someone's talking</dt><dd>Transparency while a person near the PC speaks, then back. It is off until you turn it on, and the sound never leaves your PC.</dd></div>
-    <div><dt>Everything else</dt><dd>Game mode, low latency, auto-pause, Swift Pair, voice prompt volume and find my buds.</dd></div>
-    <div><dt>Private by design</dt><dd>No account and no tracking. earmark talks to your buds over Bluetooth and to nothing else. It never sends firmware commands.</dd></div>
+    <div><dt>Everything else</dt><dd>Game mode, low latency, auto-pause, 3D audio, Swift Pair, voice prompt volume and find my buds.</dd></div>
   </dl>
 </section>
 
 <section class="sheet" id="earbuds">
-  <h2>Which earbuds work?</h2>
-  <p class="lead">All of them, in two ways. OnePlus, OPPO, realme, Nothing and CMF earbuds can be controlled, also ones newer than this list. Any others show their battery.</p>
+  <h2>Made for any pair. Works super well with these.</h2>
+  <p class="lead">Every Bluetooth pair gets the music, the battery it reports and the pop-ups. The ones below get their controls too, and so do most newer ones from the same makers.</p>
   <dl>
-    <div><dt>OnePlus Nord Buds 4 Pro</dt><dd>Works, with its own 3D model. Tested on one pair, with firmware 158.158.105.</dd></div>
-    <div><dt>Other OnePlus earbuds</dt><dd>Built in, but not yet tried on a real pair: Buds, Buds 3, 3V, 4, N, V, Z and Z2; Buds Pro, Pro 2, Pro 2R, Pro 3 and Pro 4; Buds Ace, Ace 2 and Ace 3; Buds Clip, Open Buds and Flow Buds; Nord Buds, Nord Buds CE, 2, 2r, 3, 3r, 3 Pro and 4; Bullets Wireless Z2 ANC and Z3.</dd></div>
-    <div><dt>OPPO earbuds</dt><dd>Built in, but not yet tried on a real pair: Enco X, X2, X3, X3i, X3s and X4; Enco Free, Free2, Free2i, Free3 and Free4; Enco Air, Air Lite, Air2, Air2i, Air2 Pro, Air3, Air3i, Air3s, Air3 Pro, Air4, Air4i, Air4s, Air4 Pro, Air5, Air5s and Air5 Pro; Enco Buds, Buds2, Buds2 Pro, Buds3, Buds3s, Buds3 Pro and Buds3 Pro+; Enco R, R Pro, R2, R3, R3 Pro, R4 and R5; Enco Clip, Clip2, Play, W11, W31, W31 Lite, W51, M31, M33 and O-Free.</dd></div>
-    <div><dt>realme earbuds</dt><dd>Built in, but not yet tried on a real pair: Buds Air, Air 2, Air 2 Neo, Air 3, Air 3 Neo, Air 3S, Air 5, Air 5 Pro, Air6, Air6 Pro, Air7, Air7 Pro, Air8, Air8 Pro, Air Neo and Air Pro; Buds T01, T100, T110, T200, T200 Lite, T200x, T300, T310, T500, T500 Pro and its Harry Potter Edition; Buds N1, N1 Pro, Q2, Q2s and Clip; Buds Wireless 2, 2 Neo, 2S, 3, 3 Neo, 5 ANC, 6, 6 ANC, 6 Neo and Pro; TechLife Buds and TechLife Buds T500 Pro; DIZO GoPods, GoPods D and Wireless.</dd></div>
-    <div><dt>Nothing and CMF</dt><dd>Built in, but not yet tried on a real pair: Nothing Ear (1), (2), (stick), (a), (open), (3) and (3a), and Ear; Headphone (1), (1) Pro and (a); CMF Buds, Buds 2, 2 Plus, 2a, Neo, Pro and Pro 2; Clip Pro, Headphone Pro and Neckband Pro. Have one of these? <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us how it goes</a>.</dd></div>
-    <div><dt>Any other earbuds or headphones</dt><dd>Battery and pop-ups. With Google Fast Pair you see each bud and the case, and with some also the noise mode. Without it you see the one level that Windows knows, if they tell one. Noise modes, sounds and touches stay in the maker's own app.</dd></div>
+    <div><dt>OnePlus Nord Buds 4 Pro</dt><dd>Everything, with a 3D model of their own. Tested on a real pair, with firmware 158.158.105.</dd></div>
+    <div><dt>OnePlus</dt><dd>Buds, Buds 3, 3V, 4, N, V, Z and Z2; Buds Pro, Pro 2, Pro 2R, Pro 3 and Pro 4; Buds Ace, Ace 2 and Ace 3; Buds Clip, Open Buds and Flow Buds; Nord Buds, Nord Buds CE, 2, 2r, 3, 3r, 3 Pro and 4; Bullets Wireless Z2 ANC and Z3.</dd></div>
+    <div><dt>OPPO</dt><dd>Enco X, X2, X3, X3i, X3s and X4; Enco Free, Free2, Free2i, Free3 and Free4; Enco Air, Air Lite, Air2, Air2i, Air2 Pro, Air3, Air3i, Air3s, Air3 Pro, Air4, Air4i, Air4s, Air4 Pro, Air5, Air5s and Air5 Pro; Enco Buds, Buds2, Buds2 Pro, Buds3, Buds3s, Buds3 Pro and Buds3 Pro+; Enco R, R Pro, R2, R3, R3 Pro, R4 and R5; Enco Clip, Clip2, Play, W11, W31, W31 Lite, W51, M31, M33 and O-Free.</dd></div>
+    <div><dt>realme</dt><dd>Buds Air, Air 2, Air 2 Neo, Air 3, Air 3 Neo, Air 3S, Air 5, Air 5 Pro, Air6, Air6 Pro, Air7, Air7 Pro, Air8, Air8 Pro, Air Neo and Air Pro; Buds T01, T100, T110, T200, T200 Lite, T200x, T300, T310, T500, T500 Pro and its Harry Potter Edition; Buds N1, N1 Pro, Q2, Q2s and Clip; Buds Wireless 2, 2 Neo, 2S, 3, 3 Neo, 5 ANC, 6, 6 ANC, 6 Neo and Pro; TechLife Buds and TechLife Buds T500 Pro; DIZO GoPods, GoPods D and Wireless.</dd></div>
+    <div><dt>Nothing and CMF</dt><dd>Nothing Ear (1), (2), (stick), (a), (open), (3) and (3a), and Ear; Headphone (1), (1) Pro and (a); CMF Buds, Buds 2, 2 Plus, 2a, Neo, Pro and Pro 2; Clip Pro, Headphone Pro and Neckband Pro.</dd></div>
+    <div><dt>Yours isn't here?</dt><dd>Connect it and see. Noise modes and touches then stay in the maker's own app, and the rest works.</dd></div>
   </dl>
+  <p class="lead">Only the Nord Buds 4 Pro have been tested on a real pair so far. The others are built from protocol notes, so something may be missing or have another name. Have one? <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us how it goes</a>.</p>
 </section>
 
 <section class="sheet" id="install">
   <h2>Ready in a minute</h2>
   <ol>
-    <li><b>Pair the buds with Windows</b> as usual, in the Bluetooth settings.</li>
+    <li><b>Pair your headphones with Windows</b> as usual, in the Bluetooth settings.</li>
     <li><b><a href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download earmark.exe</a> and open it.</b> There is nothing to install. The first start takes a few seconds.</li>
     <li><b>If Windows warns you,</b> choose More info, then Run anyway. It does that for new apps that aren't signed with a paid certificate. The <a href="https://github.com/nirajkhetre/earmark">code is open</a> if you want to look first.</li>
   </ol>
@@ -255,15 +280,17 @@ footer nav{display:flex;gap:24px}
 <section class="sheet" id="questions">
   <h2>Questions</h2>
   <div class="asks">
+    <details><summary>Will it work with my headphones?</summary><p>It is made for every pair that Windows shows as Bluetooth headphones. They all get Music, pop-ups and the battery they report. <a href="#earbuds">149 models</a> also get their noise modes, sounds and touches. So far earmark has been used on one real pair, the Nord Buds 4 Pro, so if yours does something odd, <a href="https://github.com/nirajkhetre/earmark/issues/new">tell us</a> and it can be fixed.</p></details>
+    <details><summary>What does it do to my music?</summary><p>It compares a song with how well-balanced music is usually spread from bass to treble, and evens out what sticks out. You choose how much, and you can hold a button to hear the original. It is off until you turn it on. It adds about 40 ms of delay and leaves calls alone.</p></details>
+    <details><summary>Does it work with Spotify and YouTube?</summary><p>Yes, and with other players, without a login. The one exception is a player that takes the headphones for itself, such as Spotify with exclusive mode on.</p></details>
+    <details><summary>How do I see the battery of my headphones in Windows?</summary><p>Connect them and open earmark. It shows the level of each bud and the case if they support Google Fast Pair, or else the one level that Windows knows. A few pairs tell none. A pop-up tells you when it runs low.</p></details>
+    <details><summary>How do I change noise cancelling on OnePlus, OPPO, realme, Nothing or CMF earbuds from a laptop?</summary><p>Open earmark and pick a level, or press Ctrl, Alt and N together to flip between noise cancelling and transparency. You can also set a rule, so it changes with the app you are using.</p></details>
     <details><summary>Is there a HeyMelody app for Windows or PC?</summary><p>Not an official one. HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for OnePlus, OPPO and realme earbuds.</p></details>
     <details><summary>Is there a Nothing X app for Windows or PC?</summary><p>Not an official one. earmark controls Nothing and CMF earbuds and headphones from Windows: noise cancelling, equalizer, touches, low lag mode and battery. It was built from protocol notes and still needs someone with a real pair to try it.</p></details>
-    <details><summary>Will it work with my earbuds?</summary><p>OnePlus, OPPO, realme, Nothing and CMF earbuds are most likely <a href="#earbuds">on the list</a>. Any other earbuds or headphones show their battery. So far only the Nord Buds 4 Pro have been tested on a real pair. The others are built from protocol notes, so something may be missing or have another name. <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us</a> and it can be fixed.</p></details>
-    <details><summary>How do I see the battery of my headphones in Windows?</summary><p>Connect them and open earmark. It shows the level of each bud and the case if the headphones support Google Fast Pair, or else the one level that Windows knows. A pop-up tells you when it runs low.</p></details>
-    <details><summary>How do I change noise cancelling on OnePlus, OPPO, realme, Nothing or CMF earbuds from a laptop?</summary><p>Open earmark and pick a level, or press Ctrl, Alt and N together to flip between noise cancelling and transparency. You can also set a rule, so it changes with the app you are using.</p></details>
     <details><summary>Do I still need my phone?</summary><p>Not for these settings. For firmware updates, yes: earmark never sends firmware commands, and they are blocked in the code.</p></details>
-    <details><summary>earmark can't find my buds. What now?</summary><p>Check that they are connected in the Windows Bluetooth settings. If you renamed them, earmark only shows their battery: set the EARMARK_NAME environment variable to the new name to get the controls back. That does not work for Nothing and CMF yet: give those their own name back.</p></details>
+    <details><summary>earmark can't find my headphones. What now?</summary><p>Check that they are connected in the Windows Bluetooth settings. If you renamed a supported pair, its own controls are missing: set the EARMARK_NAME environment variable to the new name to get the controls back. That does not work for Nothing and CMF yet: give those their own name back.</p></details>
     <details><summary>Does it work on Mac or Linux?</summary><p>No, only on Windows 10 and 11, on 64-bit PCs.</p></details>
-    <details><summary>Is this made by OnePlus, OPPO, realme or Nothing?</summary><p>No. It is unofficial, and not affiliated with any of them.</p></details>
+    <details><summary>Is this made by a headphone brand?</summary><p>No. earmark is independent, and not affiliated with OnePlus, OPPO, realme, Nothing or any other maker.</p></details>
   </div>
 </section>
 </main>
@@ -278,7 +305,7 @@ footer nav{display:flex;gap:24px}
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const calmly = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const acts = $$(".act"), TAN = Math.tan(12 * Math.PI / 180), SEA = [.07, .50, .63], EMBER = [.90, .085, .018];
-let stage = null, act = "hero", noise = "max", charge = .72, gesture = 2, finish = "gray", model = "common", worn = 0, cues = [], swap = 0;
+let stage = null, act = "hero", noise = "max", charge = .72, gesture = 2, finish = "black", form = "phones", song = "thin", model = "common", worn = 0, cues = [], swap = 0;
 
 /* ---------- the scenes ---------- */
 const NOISE = { off: ["You hear the room as it is.", 1, 0], clear: ["The microphones let the room in.", .62, 0], low: ["Takes the edge off a quiet room.", .85, .42], mid: ["For cafés and shared offices.", .9, .68], max: ["For streets, trains and planes.", .95, 1.08] };
@@ -292,7 +319,9 @@ const shot = (x, y, w, h) => {
 const GONE = { out: 1, seen: 0 }, full = (k, l = 1) => ({ level: k, juice: l, tint: k <= .2 ? EMBER : SEA });
 const stand = i => { const s = i ? -1 : 1; return { out: 1, seen: 1, p: [-19 * s, 6, 6], r: [2, 22 * s, -4 * s] } };
 const SCENES = {
-  hero: () => ({ ...shot(28, 0, 37, 35), floor: -32, buds: [{ out: 1, seen: 1, p: [16, 15, 12], r: [8, 26, 26] }, { out: 1, seen: 1, p: [37, 13, 4], r: [6, -38, -16] }], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, led: [.12, .9, .25] }),
+  hero: () => form === "phones" ? { ...shot(28, 2, 33, 33), floor: -34, buds: Array(2).fill({ out: 1, seen: 1, p: [28, 1, 0], r: [6, -32, 0] }), charge: [full(.72), full(.72), full(0, 0)] }
+    : ({ ...shot(28, 0, 37, 35), floor: -32, buds: [{ out: 1, seen: 1, p: [16, 15, 12], r: [8, 26, 26] }, { out: 1, seen: 1, p: [37, 13, 4], r: [6, -38, -16] }], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, led: [.12, .9, .25] }),
+  music: () => ({ ...(innerWidth <= innerHeight ? shot(4, 0, 55, 35) : shot(1, 0, 48, 35)), floor: -34, buds: Array(2).fill({ out: 1, seen: 1, p: [35, 2, 0], r: [5, 36, 0] }) }),
   models: () => model === "phones" ? { ...shot(28, 2, 33, 33), floor: -34, buds: Array(2).fill({ out: 1, seen: 1, p: [28, 1, 0], r: [6, -32, 0] }), charge: [full(.72), full(.72), full(0, 0)] }
     : ({ ...shot(28, -1, 37, 35), floor: -34, buds: [{ out: 1, seen: 1, p: [13, 10, 18], r: [6, 34, 12] }, { out: 1, seen: 1, p: [43, 9, 15], r: [4, -30, -10] }], case: { p: [28, -4, -16], r: [12, 20, -3], lid: 0, size: .86, seen: 1 }, led: [.12, .9, .25] }),
   noise: () => { const [, waves, hush] = NOISE[noise]; return { ...shot(0, 0, 36, 24), floor: -42, lines: 1, noise: waves, hush, ink: noise === "clear" ? [.05, .42, .52] : [.16, .24, .30], buds: [stand(0), stand(1)], charge: [full(.84), full(.61), full(.72, 0)] } },
@@ -306,14 +335,28 @@ const pose = () => {
   if (!stage) return;
   stage.place({ float: calmly ? 0 : 1, lines: 0, noise: 0, hush: 0, ink: [.16, .24, .30], paper: [.845, .855, .865], led: [0, 0, 0], ears: [{ up: 0 }, { up: 0 }], charge: [0, 1, 2].map(() => ({ juice: 0 })), case: { p: [0, -104, -30], seen: 0 }, ...SCENES[act]() });
   stage.gesture(0, act === "touch" ? gesture : null);
-  if (calmly) stage.still();
+  if (calmly) stream(stage.still(), 0);
 };
-/* the shared design is on for its own scene only: one pair fades out, the other in */
+/* the pair each scene shows: one fades out, the other in */
+const kit = () => ({ hero: form, music: "phones", models: model })[act] ?? "common";
 const suit = () => {
-  if (!stage) return; const kit = () => act === "models" ? model : "own", put = () => dress(stage, kit() === "own", kit() === "phones"), c = $("#stage").style;
+  if (!stage) return; const put = () => dress(stage, kit() === "own", kit() === "phones"), c = $("#stage").style;
   clearTimeout(swap); if (stage.kit === kit()) return void (c.opacity = c.transitionDuration = "");
   c.transitionDuration = ".2s"; c.opacity = 0;
   swap = setTimeout(() => put().then(() => { pose(); c.transitionDuration = ".5s"; c.opacity = "" }), calmly ? 0 : 200);
+};
+/* a song on its way to the headphones, as in the app's Music */
+const SONG = { thin: ["A thin song gets its deep bass back.", [3.4, 3.9, 2.2, .3, -.3, 0, 0, .3, .8, 1]], boomy: ["A boomy one gets room to breathe.", [-1.2, -2.4, -4, -2.2, -.6, .2, .8, 1, .8, .5]], harsh: ["A harsh one loses its edge.", [.8, 1, .4, 0, 0, -.2, -1.2, -4, -2.2, -.6]], fine: ["One that is balanced already stays as it is.", Array(10).fill(0)] };
+const tune = $("#tune"), RIBS = 11; let bent = Array(10).fill(0), told_ = 0, since = 0;
+tune.innerHTML = Array.from({ length: RIBS }, (_, r) => `<path style="stroke:color-mix(in oklab,#c98a2b ${100 - r * 10}%,#4b57c9);opacity:${(.85 - .1 * Math.abs(r - 5)).toFixed(2)}"/>`).join("") + '<path class="line"/>' + '<circle r="5"/>'.repeat(10);
+const stream = (a, t) => {
+  const dt = Math.min(.05, Math.max(0, t - told_)); told_ = t; if (act !== "music" || !a) return;
+  const tall = innerWidth <= innerHeight, from = tall ? -10 : innerWidth * .46, tip = a.rim, x0 = from + (tip[0] - from) * .15, dx = (tip[0] - from) * .7 / 9, u = innerHeight * .021, k = calmly ? 1 : 1 - Math.exp(-dt * 5);
+  if (calmly || performance.now() - since > 900) bent = bent.map((v, i) => v + (SONG[song][1][i] - v) * k);       // first as it is, then as it could be
+  const y = bent.map(g => tip[1] - g * u), beat = i => i < 3 ? .3 + .6 * Math.exp(-(t % .52) * 7) * (1 - i * .16) : i > 6 ? .2 + .5 * Math.exp(-((t + .26) % .52) * 11) : .4 + .16 * Math.sin(t * 2.3 + i * 1.3);
+  tune.querySelectorAll("path:not(.line)").forEach((p, r) => { const f = (r - 5) / 5; p.setAttribute("d", strand(y.map((v, i) => v + f * (6 + 50 * beat(i) + 3 * Math.sin(t * .9 + i * .8 + f * 1.7))), [from, tip[1] + f * 60], [tip[0], tip[1] + f * 7], x0, dx)) });
+  tune.querySelector(".line").setAttribute("d", strand(y, [from, tip[1]], tip, x0, dx));
+  tune.querySelectorAll("circle").forEach((c, i) => { c.setAttribute("cx", x0 + i * dx); c.setAttribute("cy", y[i]) });
 };
 /* the bud goes in, seals, and the quiet spreads from there */
 const wear = on => {
@@ -325,6 +368,7 @@ const enter = name => {
   if (name === act) return; act = name;
   acts.forEach(a => a.classList.toggle("on", a.dataset.act === name));
   cues.forEach(clearTimeout); worn = 0; suit(); pose();
+  tune.classList.toggle("on", name === "music"); if (name === "music") { bent.fill(0); since = performance.now() }
   if (name === "ear") { $("#wear").textContent = "Take it out"; cues = [setTimeout(() => wear(true), calmly ? 0 : 950)] }
 };
 
@@ -334,7 +378,8 @@ const PICK = {
   noise(v) { noise = v; $("#level").textContent = NOISE[v][0] },
   gesture(v) { gesture = +v || v },
   model(v) { model = v; suit() },
-  finish(v) { finish = v; stage?.finish(v); if (calmly) stage?.still() },
+  form(v) { form = v; suit() },
+  song(v) { song = v; $("#tuned").textContent = SONG[v][0] },
 };
 $$(".seg").forEach(f => f.onchange = e => { PICK[f.dataset.seg](e.target.value); thumb(f); pose() });
 $("#wear").onclick = () => wear(!worn);
@@ -343,7 +388,7 @@ $("#charge").oninput = e => { const v = +e.target.value; charge = v / 100; e.tar
 /* ---------- the pop-ups: the app's own page, over this one ---------- */
 let drop = null;
 const ready = f => new Promise(ok => { const t = setInterval(() => { try { if (f.contentWindow.eval("stage").S) { clearInterval(t); ok(f.contentWindow) } } catch { } }, 60) });   // its 3D set is up
-const buds = { ears: {}, noise: "max", smartLevel: "mid", bass: 2, switches: { 4: true, 27: true, 29: true, 40: false } }, bud = (level, out = true, worn = out) => ({ level, out, worn, charging: !out });
+const buds = { name: "My earbuds", own: false, ears: {}, noise: "max", smartLevel: "mid", bass: 2, switches: { 4: true, 27: true, 29: true, 40: false } }, bud = (level, out = true, worn = out) => ({ level, out, worn, charging: !out });
 const pops = () => {
   if (drop) return drop;
   const f = Object.assign(document.createElement("iframe"), { id: "drop", src: "pop.html", title: "earmark pop-up", tabIndex: -1, allow: "autoplay" }); f.setAttribute("aria-hidden", true);
@@ -377,12 +422,13 @@ fit(); $$(".seg").forEach(thumb); document.fonts?.ready.then(() => $$(".seg").fo
 new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; tellView() }).observe($("#window"));
 const near = new IntersectionObserver(es => { es.forEach(e => e.target.seen = e.isIntersecting); stage?.front(!calmly && acts.some(a => a.seen)) }); acts.forEach(a => near.observe(a));
 
-fetch("buds.bin").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(b => {
-  stage = Stage($("#stage"), b);
-  for (act of ["noise", "ear", "case", "hero"]) { pose(); stage.still() }    // every scene is drawn once behind the still picture, and the rest loads now, so nothing stutters on the way down
-  $("#stage").classList.add("live"); stage.start(); look(); if (calmly) stage.front(false);
+Promise.all([fetch("buds.bin"), kits.phones = fetch("phones.bin").then(r => r.arrayBuffer())]).then(([r]) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(async b => {
+  stage = Stage($("#stage"), b); stage.finish(finish);
+  for (act of ["noise", "ear", "case"]) { pose(); stage.still() }    // every scene is drawn once behind the still picture, and the rest loads now, so nothing stutters on the way down
+  await dress(stage, false, true); act = "hero"; pose(); stage.still();
+  $("#stage").classList.add("live"); stage.start(stream); look(); if (calmly) stage.front(false);
   setTimeout(() => { $(".poster").style.visibility = "hidden"; pops().then(open) }, 1000);
-  dress(stage, false).then(() => { if (act !== "models") dress(stage, true) });       // this pair is on the graphics card before it is asked for
+  dress(stage, false).then(() => dress(stage, kit() === "own", kit() === "phones"));       // this pair is on the graphics card before it is asked for
 }).catch(e => { console.warn("The 3D view couldn't start:", e.message); $("#stage").remove(); $(".keys").remove(); $(".quiet").remove(); open() });   // the still picture behind it stays
 </script>
 </body>

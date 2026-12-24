@@ -70,6 +70,7 @@ internal static class Check
         Models();
         Others();
         Told();
+        Tuned();
         Nothing().Wait();
         That(Pc.Keys("17,16,77") is [17, 16, 77] && Pc.Keys("") == null && Pc.Keys("17,999") == null && Pc.Keys("1,2,3,4,5") == null, "key codes from the window are checked");
         var h = Habit.Next(null, "Zoom", "noise", "low");
@@ -443,6 +444,94 @@ internal static class Check
         var v = new Voice(on => Console.WriteLine($"{DateTime.Now:HH:mm:ss}  {(on ? "someone is speaking" : "quiet again")}"), Console.WriteLine);
         v.Listen(true);
         Thread.Sleep(60_000);
+        return 0;
+    }
+
+    /// <summary>The song tuner, on sounds whose answer is known.</summary>
+    private static void Tuned()
+    {
+        static float Db(double p) => (float)(10 * Math.Log10(p + 1e-20));
+        static float[] Sine(double hz, double top, double seconds) { var x = new float[2 * (int)(Song.Rate * seconds)]; for (int i = 0; i < x.Length / 2; i++) x[2 * i] = x[2 * i + 1] = (float)(top * Math.Sin(2 * Math.PI * hz * i / Song.Rate)); return x; }
+        // Many sines with random phases, as strong in each octave as asked for: music, as far as the tuner can tell.
+        static float[] Music(float[] octaves, float loud)
+        {
+            var r = new Random(7);
+            var x = new float[2 * Song.Rate * 4];
+            for (int b = 0; b < Song.Bands; b++)
+                for (int k = 0; k < 12; k++)
+                {
+                    double hz = Song.Centers[b] * Math.Pow(2, (k + .5) / 12 - .5), a = Math.Pow(10, (octaves[b] + loud) / 20) * Math.Sqrt(2.0 / 12), l = r.NextDouble() * 6.28, q = r.NextDouble() * 6.28, w = 2 * Math.PI * hz / Song.Rate;
+                    for (int i = 0; i < x.Length / 2; i++) { x[2 * i] += (float)(a * Math.Sin(w * i + l)); x[2 * i + 1] += (float)(a * Math.Sin(w * i + q)); }
+                }
+            return x;
+        }
+        static Song Heard(float[] x, int times = 1, float usual = -14) { var s = new Song(null, usual); for (int t = 0; t < times; t++) for (int i = 0; i < x.Length; i += 960) s.Hear(x.AsSpan(i, Math.Min(960, x.Length - i))); return s; }
+
+        var tone = Heard(Sine(997, .1, 4), 15, -20);
+        That(MathF.Abs(tone.Loud + 20) < .15f, $"loudness as BS.1770 has it: a 997 Hz tone at -20 dB reads {tone.Loud:0.00} LUFS");
+        var good = Heard(Music(Song.Balance, -30), 15);
+        That(good.Fit(1).All(v => MathF.Abs(v) < .3f), "a song with a good balance is left alone: " + string.Join(" ", good.Fit(1).Select(v => v.ToString("0.0"))));
+        var level = good.Levels;
+        That(level.Select((v, b) => v - Song.Balance[b]).Max() - level.Select((v, b) => v - Song.Balance[b]).Min() < 1.2f, "each octave is measured as strong as it is");
+
+        float[] With(params (int Band, float By)[] off) { var o = (float[])Song.Balance.Clone(); foreach (var (b, by) in off) o[b] += by; return o; }
+        var harsh = Heard(Music(With((7, 9)), -36), 15).Fit(1);
+        That(harsh[7] is < -2 and >= -5 && MathF.Abs(harsh[2]) < .5f, $"a harsh one gets less there: {harsh[7]:0.0} dB at 4 kHz");
+        var thin = Heard(Music(With((0, -10), (1, -9), (2, -8)), -30), 15).Fit(1);
+        That(thin[1] is > 2 and <= 5 && MathF.Abs(thin[6]) < 1, $"a thin one gets bass: {thin[1]:0.0} dB at 62 Hz");
+        That(Heard(Music(With((9, -40), (0, -40)), -30), 15).Fit(1) is var bare && MathF.Abs(bare[9]) < 1 && MathF.Abs(bare[0]) < 1.5f, $"where there is nothing, there is nothing to turn up ({bare[0]:0.0} and {bare[9]:0.0})");
+        That(MathF.Abs(Heard(Music(With((0, 4), (1, 4)), -30), 15).Fit(1)[1]) < .5f, "music made with a lot of bass keeps it");
+        That(new Song().Fit(1).All(v => v == 0) && Heard(Sine(997, 0, 3)).Fit(1).All(v => v == 0), "nothing heard, nothing changed");
+        var kept = Heard(Music(With((7, 9)), -36), 15).Keep(1);
+        That(new Song(kept).Fit(1)[7] is var again && MathF.Abs(again - harsh[7]) < 1 && MathF.Abs(new Song(kept).Loud - kept.Loud) < .1f, $"the next time it is right from the first note: {again:0.0} dB");
+        That(System.Text.Json.JsonSerializer.Deserialize<Heard>(System.Text.Json.JsonSerializer.Serialize(kept, App.Json), App.Json) is { } read && read.Levels.SequenceEqual(kept.Levels) && read.Peak == kept.Peak, "and it survives the file");
+
+        // The desk does what it is told.
+        static float[] Through(Desk d, float[] x) { var y = (float[])x.Clone(); for (int i = 0; i < y.Length; i += 960) d.Run(y.AsSpan(i, Math.Min(960, y.Length - i))); return y; }
+        static double Power(float[] x, int from) { double p = 0; for (int i = from; i < x.Length; i++) p += x[i] * (double)x[i]; return p / (x.Length - from); }
+        var song = Music(Song.Balance, -30);
+        var same = Through(new Desk(), song);
+        That(Enumerable.Range(0, song.Length - 240).All(i => same[i + 240] == song[i]), "switched on but with nothing to do, every sample comes out as it went in");
+        float[] odd = [5, -3, 4, 0, -5, 2, 3, -4, 5, -2];
+        var off = Song.Centers.Select((f, b) => { var d = new Desk { Curve = odd, Pace = 1000 }; var x = Sine(f, .1, 1.5); return Db(Power(Through(d, x), Song.Rate) / Power(x, Song.Rate)) - odd[b]; }).ToArray();
+        That(off.All(v => MathF.Abs(v) < .6f), "even a wild curve comes out as drawn, within " + off.Max(MathF.Abs).ToString("0.00") + " dB");
+        var hot = Through(new Desk { Gain = 14, Pace = 1000, Curve = odd }, [.. Sine(60, .9, .5), .. Sine(3000, .02, .2), .. Sine(997, .9, .5), .. Music(Song.Balance, -8)]);
+        That(hot.All(v => float.IsFinite(v) && MathF.Abs(v) <= Desk.Ceiling), "far too loud never goes past the ceiling");
+        var clean = Through(new Desk { Gain = 6, Pace = 1000 }, Sine(997, .9, 3));
+        double w0 = 2 * Math.PI * 997 / Song.Rate, sa = 0, ca = 0, left = 0; int half = Song.Rate, m = Song.Rate; // whole second, whole periods
+        for (int i = 0; i < m; i++) { sa += clean[2 * (half + i)] * Math.Sin(w0 * i); ca += clean[2 * (half + i)] * Math.Cos(w0 * i); }
+        for (int i = 0; i < m; i++) { double d = clean[2 * (half + i)] - 2 / (double)m * (sa * Math.Sin(w0 * i) + ca * Math.Cos(w0 * i)); left += d * d; }
+        float dirt = Db(left / m) - Db((sa * sa + ca * ca) * 2 / m / m);
+        That(dirt < -45, $"and it gets there without distorting: what it adds is {-dirt:0} dB below the tone");
+        var jump = new Desk(); Through(jump, Sine(200, .2, 1)); jump.Curve = [.. odd.Select(v => -v)]; jump.Gain = 5; jump.Pace = 40;
+        var step = Through(jump, Sine(200, .2, 1)); double worst = 0; for (int i = 6; i < step.Length; i++) worst = Math.Max(worst, Math.Abs(step[i] - 2 * step[i - 2] + step[i - 4])); // a click is a sudden bend
+        That(worst < .004, $"changing everything at once doesn't click ({worst:0.0000})");
+
+        // How loud.
+        float G(string v, float loud, float peak) { var s = new Song(new([.. Song.Balance.Select(b => b - 30)], loud, peak, 60, 1)); return s.Gain(v, 0); }
+        That(G("same", -14, -1) == 0 && MathF.Abs(G("even", -20, -9) - 6) < .1f && MathF.Abs(G("even", -8, 0) + 6) < .1f, "as it is, and even");
+        That(MathF.Abs(G("louder", -14, -6) - 5) < .1f && MathF.Abs(G("louder", -14, -1) - 2) < .1f && G("louder", -30, -20) == 6, "louder uses the room Spotify leaves, and no more than that");
+        var bassy = Heard(song, 15);
+        float[] lift = [5, 5, 4, 0, 0, 0, 0, 0, 0, 0];
+        double before = Power(song, 0);
+        That(bassy.Lift(lift) is > .2f and < 3 && bassy.Gain("same", bassy.Lift(lift)) < 0, "what the curve adds is taken off again, so louder can't pass for better");
+        That(Song.Low(0).All(v => v == 0) && Song.Low(-30)[1] is > 3 and < 6 && Song.Low(-30)[5] == 0 && Song.Low(-200)[1] < 6, "bass comes up as the volume goes down, up to a point");
+
+        // Which program belongs to which player.
+        That(Tuner.Fits("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify", "") && Tuner.Fits("Spotify.exe", "Spotify", "") && Tuner.Fits("MSEdge", "msedge", "") && Tuner.Fits("Chrome", "chrome", "")
+            && Tuner.Fits("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Microsoft.Media.Player", @"\WindowsApps\Microsoft.ZuneMusic_11.2_x64__8wekyb3d8bbwe\Microsoft.Media.Player.exe")
+            && !Tuner.Fits("Chrome", "Spotify", @"\Spotify.exe") && !Tuner.Fits("MSEdge", "msedgewebview2", @"\msedgewebview2.exe") && !Tuner.Fits("308046B0AF4A39CB", "firefox", @"\firefox.exe"), "players are matched to their programs");
+    }
+
+    /// <summary>--song prints what the song tuner is doing. EARMARK_SONG="player|CABLE" lets it work on one program and one output.</summary>
+    public static int Songs(string[] args)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "earmark-songs.json");
+        var t = new Tuner(file);
+        t.Listen(new(true, 100, args.ElementAtOrDefault(1) ?? "same", false), true);
+        for (int i = 0; i < int.Parse(args.ElementAtOrDefault(0) ?? "60"); i++) { Thread.Sleep(1000); Console.WriteLine($"{DateTime.Now:HH:mm:ss.f} {t.Json(new())}"); }
+        t.Stop();
+        File.Delete(file);
         return 0;
     }
 

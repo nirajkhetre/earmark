@@ -12,7 +12,7 @@ body{background:#eceeef;color:var(--ink);font:400 14px/1.4 var(--text);user-sele
 button,select,input{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;padding:0}
 :focus-visible{outline:2px solid var(--sea);outline-offset:3px;border-radius:8px}
-#stage,#wave{position:fixed;inset:0;width:100%;height:100%;display:block}
+#stage,.wave{position:fixed;inset:0;width:100%;height:100%;display:block}
 #stage{opacity:0;transition:opacity .4s;cursor:grab;touch-action:none}
 #stage:active{cursor:grabbing}
 
@@ -71,18 +71,19 @@ h1{font:600 52px/1.02 var(--show);letter-spacing:-.035em}
 #leads circle{fill:var(--ink)}
 
 /* sound */
-#wave{pointer-events:none;opacity:0;transition:opacity .25s}
-body[data-view=sound]:not(.away) #wave{opacity:1;transition:opacity .8s .25s}
-#wave path{fill:none;stroke:var(--sea);stroke-width:1.1}
-#wave #line{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-#wave.fixed #line{stroke-dasharray:1 8;stroke-width:3}
-#wave .tick{stroke:var(--line);stroke-width:1}
-#wave text{font-size:12px;fill:var(--soft);text-anchor:middle}
-#wave .dot{fill:#fff;stroke:var(--ink);stroke-width:2.2;pointer-events:none;transition:r .2s var(--go),opacity .3s}
-#wave .dot:focus{outline:0;fill:var(--ink)}
-#wave.fixed .dot{opacity:0}
-#wave .now{font:600 15px var(--text);fill:var(--ink)}
-#draw{position:absolute;touch-action:none;cursor:crosshair}
+.wave{pointer-events:none;opacity:0;transition:opacity .25s}
+body[data-view=sound]:not(.away) #wave,body[data-view=song]:not(.away) #tune{opacity:1;transition:opacity .8s .25s}
+.wave path{fill:none;stroke:var(--sea);stroke-width:1.1}
+.wave .line{stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.wave.fixed .line{stroke-dasharray:1 8;stroke-width:3}
+.wave .tick{stroke:var(--line);stroke-width:1}
+.wave text{font-size:12px;fill:var(--soft);text-anchor:middle}
+.wave .dot{fill:#fff;stroke:var(--ink);stroke-width:2.2;pointer-events:none;transition:r .2s var(--go),opacity .3s}
+.wave .dot:focus{outline:0;fill:var(--ink)}
+.wave.fixed .dot{opacity:0}
+.wave .now{font:600 15px var(--text);fill:var(--ink)}
+#draw,#bend{position:absolute;touch-action:none;cursor:crosshair}
+.wave.fixed~section #bend{pointer-events:none!important}
 #name{font:600 52px/1.02 var(--show);letter-spacing:-.035em;background:none;border:0;padding:0 0 10px;margin-bottom:-10px;height:63px;width:330px;outline:0;user-select:text;pointer-events:auto;text-overflow:ellipsis}
 #name:hover,#name:focus{box-shadow:0 2px 0 var(--line)}
 .mix{position:absolute;right:56px;bottom:122px;display:flex;gap:44px;align-items:center}
@@ -92,6 +93,22 @@ body[data-view=sound]:not(.away) #wave{opacity:1;transition:opacity .8s .25s}
 .quiet{height:36px;padding:0 16px;border-radius:18px;background:var(--fill);transition:background .2s,color .2s,transform .2s var(--go)}
 .quiet:hover{background:#14171a1c}
 .quiet:active,.quiet.held{background:var(--ink);color:#fff;transform:scale(.97)}
+
+/* music: the song leaves its sleeve, takes its shape and goes into the bud */
+#tune path{stroke:var(--c,var(--sea));stroke-width:1.5;transition:stroke 1.2s}
+#tune .line{stroke:var(--ink);stroke-width:2.6;transition:none}
+#tune.fixed .line{stroke-width:3}
+#title{max-width:min(560px,50vw);font-size:44px;line-height:1.06;overflow-wrap:anywhere}
+#title .swap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}
+#title.long{font-size:32px;letter-spacing:-.025em}
+#song .words p{max-width:58ch}
+#song .words p:empty{display:none}
+#by{color:var(--ink)!important;margin-top:8px!important}
+#by:not([hidden])+#did{margin-top:4px}
+#sleeve{position:absolute;border-radius:10px;overflow:hidden;background:radial-gradient(circle,#c3c9ce 0 5px,#eceeef 6px 25px,#0000 26px),repeating-radial-gradient(circle,#14171a00 0 5px,#14171a0b 6px 7px),linear-gradient(150deg,#e3e6e9,#ccd2d7);box-shadow:0 1px 2px #14171a33,0 22px 44px -10px #14171a52;pointer-events:none!important}
+#sleeve img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;animation:sleeve .9s var(--go)}
+@keyframes sleeve{from{opacity:0;transform:scale(1.08)}}
+.cap{position:absolute;color:var(--soft);font-size:13px;text-align:center;pointer-events:none!important;white-space:nowrap}
 
 /* switches and sliders */
 .sw{appearance:none;flex:none;width:46px;height:28px;border-radius:14px;background:#14171a24;position:relative;cursor:pointer;transition:background .3s}
@@ -141,7 +158,7 @@ output{min-width:24px;font-variant-numeric:tabular-nums;color:var(--soft)}
 
 /* app rules */
 #rules{width:600px;top:186px;max-height:calc(100% - 300px)}
-.rule{display:grid;grid-template-columns:1.25fr 1fr 1fr .8fr 32px;gap:8px;align-items:center;min-height:62px;border-top:1px solid var(--line)}
+.rule{display:grid;grid-template-columns:1.1fr 1.25fr 1fr .85fr 32px;gap:8px;align-items:center;min-height:62px;border-top:1px solid var(--line)}
 .rule.head{min-height:34px;border:0;font-size:13px;color:var(--soft)}
 .rule.head span{padding-left:12px}
 .rule .x{width:32px;height:32px;border-radius:16px;display:grid;place-items:center;opacity:.45;transition:opacity .2s,background .2s}
@@ -175,13 +192,15 @@ body.away nav{opacity:.35;pointer-events:none}
 </head>
 <body class="away" data-view="noise">
 <canvas id="stage" aria-hidden="true"></canvas>
-<svg id="wave" role="group" aria-label="Equalizer, band by band"></svg>
+<svg id="wave" class="wave" role="group" aria-label="Equalizer, band by band"></svg>
+<svg id="tune" class="wave fixed" role="group" aria-label="This song's curve, band by band"></svg>
 
 <header>
   <strong id="who"></strong>
   <nav role="tablist"><i></i>
     <button role="tab" data-go="noise">Noise</button>
     <button role="tab" data-go="sound">Sound</button>
+    <button role="tab" data-go="song">Music</button>
     <button role="tab" data-go="touch">Touch</button>
     <button role="tab" data-go="devices">Devices</button>
     <button role="tab" data-go="apps">Apps</button>
@@ -219,6 +238,19 @@ body.away nav{opacity:.35;pointer-events:none}
     <label id="shoot_">Shooter sound<input type="checkbox" role="switch" class="sw" id="shooter"></label>
   </div>
   <div class="dock" style="--n:3"><div class="seg" id="presets" role="radiogroup" aria-label="Equalizer"></div></div>
+</section>
+
+<section id="song">
+  <div class="words" aria-live="polite"><h1 id="title"></h1><p id="by"></p><p id="did"></p></div>
+  <div class="tools" id="tuned" style="--n:1"><button class="quiet" id="auto">Back to automatic</button><button class="quiet" id="plain">Hold to hear the original</button><label class="row_" style="margin-left:14px">On<input type="checkbox" role="switch" class="sw" id="tuning" aria-label="Song tuning"></label></div>
+  <div style="--n:1"><div id="sleeve"></div><span class="cap" id="from"></span><span class="cap" id="over"></span></div>
+  <div id="bend"></div>
+  <div class="mix" id="how" style="--n:2">
+    <div class="lab"><span>Amount</span><input type="range" id="much" min="0" max="100" step="10" aria-label="How much to change"><output style="min-width:38px"></output></div>
+    <label title="Ears lose bass first when it's quiet. This gives it back."><span>Full at low volume</span><input type="checkbox" role="switch" class="sw" id="low"></label>
+  </div>
+  <div class="dock row_" id="vol_" style="--n:3"><span>Volume</span><div class="seg" id="vol" role="radiogroup" aria-label="Volume"><i class="thumb"></i><button role="radio" data-v="same">As it is</button><button role="radio" data-v="even" title="Every song and video about equally loud">Even</button><button role="radio" data-v="louder" title="Gives back the level the player takes away, as far as it stays clean">Louder</button></div></div>
+  <div class="dock" id="start_" style="--n:2"><button class="main" id="start">Tune my music</button></div>
 </section>
 
 <section id="touch">
@@ -261,7 +293,7 @@ let S = { connected: false }, rules = [], apps = [], taps = [], programs = null,
 
 /* What these buds can do, as the app found out. Everything they can't stays out of sight. */
 const bands = () => S.custom?.find(c => c.id === S.eq)?.at ?? S.bands ?? [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], flat = () => Array(bands().length).fill(0);
-const nick = n => (n ?? "").replace(/^(OnePlus|OPPO|realme|Nothing|CMF) (?!(Buds|Ear)$)/i, ""), maker = () => /^OPPO/i.test(S.name) ? "OPPO" : /^(realme|DIZO)/i.test(S.name) ? "realme" : "OnePlus";
+const nick = n => (n ?? "").replace(/^(OnePlus|OPPO|realme|Nothing|CMF) (?!(Buds|Ear)$)/i, ""), maker = () => /^OPPO/i.test(S.name) ? "OPPO" : /^(realme|DIZO)/i.test(S.name) ? "realme" : /^OnePlus/i.test(S.name) ? "OnePlus" : "the maker";
 const quiets = () => (S.modes ?? []).filter(m => ["low", "mid", "max", "smart"].includes(m));
 const word = (k, or) => S.words?.[k] ?? or;                    // what their own app calls it, where that differs
 const title = m => m === "max" && quiets().length < 2 ? "Noise cancelling" : word(m, NOISE[m][0]);
@@ -293,7 +325,7 @@ function pose() {
   const e = S.ears, away = !S.connected, level = S.noise === "smart" ? S.smartLevel ?? "mid" : S.noise ?? "off";
   const o = { zoom: 1, tools: [{ seen: 0, lit: 0 }, { seen: 0, lit: 0 }], stream: 0, eye: [0, 6, 172], look: [0, 0, 0], floor: -36, float: calmly ? 0 : 1, lines: 0, noise: 0, hush: 0, calm: [0, .1], ink: [.16, .24, .30], paper: [.845, .855, .865], led: away ? [0, 0, 0] : light(), ears: [{ up: 0 }, { up: 0 }], charge: [0, 1, 2].map(() => ({ juice: 0 })) };
   const free = (i, p, r) => ({ out: 1, seen: 1, p, r }), whole = (p, r) => [free(0, p, r), free(1, p, r)];
-  if (S.over && (away || view !== "devices")) Object.assign(o, { buds: whole(...away ? [[0, 3, 0], [5, 26, 0]] : { noise: [[0, 3, 0], [5, -30, 0]], sound: [[-52, -13, -52], [5, -46, 0]], touch: [[14, 1, 0], [5, 40, 0]] }[view] ?? [[27, 1, 0], [7, -34, 0]]), case: { p: [0, -104, -30], r: [14, 0, 0], lid: 0, size: 1, seen: 0 }, eye: [0, 6, away ? 196 : 186], floor: -34, lines: away || view !== "noise" ? 0 : 1, noise: (NOISE[S.noise] ?? NOISE.off)[2], hush: (NOISE[S.noise] ?? NOISE.off)[3], charge: [1, 1, 3].map(k => { const x = e?.[k]; return away || x.level == null || k === 3 || !["noise", "buds"].includes(view) ? { juice: 0, level: 0 } : { level: x.level / 100, juice: 1, flow: x.charging, tint: x.level <= LOW ? EMBER : SEA } }), ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) });
+  if (S.over && (away || view !== "devices")) Object.assign(o, { buds: whole(...away ? [[0, 3, 0], [5, 26, 0]] : { noise: [[0, 3, 0], [5, -30, 0]], sound: [[-52, -13, -52], [5, -46, 0]], song: [[86, 6, -135], [4, 42, 0]], touch: [[14, 1, 0], [5, 40, 0]] }[view] ?? [[27, 1, 0], [7, -34, 0]]), case: { p: [0, -104, -30], r: [14, 0, 0], lid: 0, size: 1, seen: 0 }, eye: [0, 6, away ? 196 : 186], floor: -34, lines: away || view !== "noise" ? 0 : 1, noise: (NOISE[S.noise] ?? NOISE.off)[2], hush: (NOISE[S.noise] ?? NOISE.off)[3], charge: [1, 1, 3].map(k => { const x = e?.[k]; return away || x.level == null || k === 3 || !["noise", "buds"].includes(view) ? { juice: 0, level: 0 } : { level: x.level / 100, juice: 1, flow: x.charging, tint: x.level <= LOW ? EMBER : SEA } }), ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) });
   else if (away) {
     Object.assign(o, { buds: [SEAT, SEAT], case: { p: [0, 14, 0], r: [10, -22, 0], size: .8, lid: 0, seen: 1 }, eye: [0, 8, 200], floor: -9, charge: [0, 1, 2].map(() => ({ juice: 0, level: 0 })) });
   } else if (view === "noise") {
@@ -312,6 +344,7 @@ function pose() {
       if (fit.some(f => f === 1 || f === 2)) Object.assign(o, { hush: 0, noise: Math.max(noise, 1) }); // the room is loud until the bud seals
     }
   } else if (view === "sound") Object.assign(o, { buds: [free(0, [-35, 1, 6], [6, -52, 22]), free(1, [-86, -8, -30], [0, 30, 20])], case: { p: [0, -90, -30], seen: 1 }, calm: [-1, .1] });
+  else if (view === "song") Object.assign(o, { buds: [free(0, [90, -4, -74], [4, -30, -18]), free(1, [58, 3, -34], [6, 50, -16])], case: { p: [0, -90, -30], seen: 1 }, calm: [1, .1], floor: -30 });
   else if (view === "touch") {
     const b = [free(0, [92, -4, -40], [0, 40, 30]), free(1, [92, -4, -40], [0, -40, -30])];
     b[side] = free(side, [18, 6, 34], side ? [4, -79, -13] : [4, 66, 13]);
@@ -341,6 +374,7 @@ const go = v => {
   view = v; document.body.dataset.view = v;
   $$("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.go === v));
   if (v === "apps") send({ op: "apps" });
+  send({ op: "watch", on: v === "song" });
   show();
 };
 $("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.go) };
@@ -391,16 +425,11 @@ const measure = () => {
   wave.setAttribute("viewBox", `0 0 ${W} ${H}`);
   wave.dataset.b = bands().join();
   wave.innerHTML = bands().map((f, i) => `<line class="tick" x1="${X(i)}" x2="${X(i)}" y1="${Y(6)}" y2="${Y(-6)}"/><text x="${X(i)}" y="${Y(-6) + 26}">${bands().length === 3 ? ["Bass", "Mid", "Treble"][i] : f < 1000 ? f : f / 1000 + "k"}</text>`).join("")
-    + Array(RIBS).fill("<path/>").join("") + `<path id="line"/>` + bands().map((f, i) => `<circle class="dot" r="5.5" cx="${X(i)}" tabindex="-1" role="slider" aria-label="${f} hertz" aria-valuemin="-6" aria-valuemax="6" data-i="${i}"/>`).join("") + `<text class="now"/>`;
+    + Array(RIBS).fill("<path/>").join("") + `<path class="line"/>` + bands().map((f, i) => `<circle class="dot" r="5.5" cx="${X(i)}" tabindex="-1" role="slider" aria-label="${f} hertz" aria-valuemin="-6" aria-valuemax="6" data-i="${i}"/>`).join("") + `<text class="now"/>`;
   Object.assign($("#draw").style, { left: x0 - 24 + "px", top: Y(7) - 60 + "px", width: W - 84 - x0 + 48 + "px", height: UNIT * 14 + "px" });
 };
 // Monotone cubic, so the line never overshoots what the buds were told.
-const curve = (y, from) => {
-  const n = y.length, d = y.slice(1).map((v, i) => v - y[i]), m = y.map((_, i) => i && i < n - 1 ? (d[i - 1] * d[i] > 0 ? 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) : 0) : (i ? d[n - 2] : d[0]));
-  let p = from ? `M${from[0]} ${from[1]}C${from[0] + (x0 - from[0]) * .42} ${from[1]} ${x0 - (x0 - from[0]) * .42} ${y[0] - m[0]} ${x0} ${y[0]}` : `M${x0} ${y[0]}`;
-  for (let i = 0; i < n - 1; i++) p += `C${X(i) + dx / 3} ${y[i] + m[i] / 3} ${X(i + 1) - dx / 3} ${y[i + 1] - m[i + 1] / 3} ${X(i + 1)} ${y[i + 1]}`;
-  return p;
-};
+const curve = (y, from, to, x0_ = x0, dx_ = dx) => strand(y, from, to, x0_, dx_);
 let clock = 0;
 function ribbon(a, t) {
   const dt = Math.min(.05, Math.max(0, t - clock)); clock = t;
@@ -409,14 +438,14 @@ function ribbon(a, t) {
   shown = shown.map((v, i) => drawing ? aim[i] : v + (aim[i] - v) * k);
   body += ((S.bass ?? 0) * (S.switches?.[29] ? 1 : 0) - body) * k;
   if (view !== "sound") return;
-  const tip = a.tip[0], ribs = wave.querySelectorAll("path:not(#line)"), line = shown.map(Y);
+  const tip = a.tip[0], ribs = wave.querySelectorAll("path:not(.line)"), line = shown.map(Y);
   ribs.forEach((p, r) => {
     const f = (r - (RIBS - 1) / 2) / ((RIBS - 1) / 2);     // -1 at the top edge, 1 at the bottom
     // the ribbon breathes, and swells at the low end with BassWave
     const ys = line.map((y, i) => y + f * (15 + 9 * Math.sin(t * .8 + i * .75 + f * 1.4) + 2.4 * body * Math.exp(-i * .55) + 3 * shown[i] * .5));
     p.setAttribute("d", curve(ys, [tip[0], tip[1] + f * 7])); p.style.opacity = (.62 - .5 * Math.abs(f)).toFixed(2);
   });
-  $("#line").setAttribute("d", curve(line, tip));
+  wave.querySelector(".line").setAttribute("d", curve(line, tip));
   wave.querySelectorAll(".dot").forEach((c, i) => c.setAttribute("cy", line[i]));
 }
 const mine = () => (S.custom || []).find(c => c.id === S.eq);
@@ -424,11 +453,11 @@ const freeName = () => { const used = new Set(S.custom.map(c => c.name)); let n 
 const own = () => S.nt ? `Pick ${S.custom.map(c => c.name).join(" or ")} to shape your own.` : "Pick one of your own curves to change it.";
 const saveCurve = gains => { const c = mine(); send({ op: "curve", preset: { id: c?.id ?? 0, name: c?.name ?? freeName(), gains } }) };
 const at_ = e => [clamp(Math.round((e.clientX - x0) / dx), 0, bands().length - 1), clamp(Math.round((y0 - e.clientY) / UNIT), -6, 6)];
+// A fast stroke skips bands, so fill in the ones it crossed.
+const across = (v, pi, pg, i, g) => { for (let k = pi; k !== i; k += Math.sign(i - pi)) if (k !== pi) v[k] = Math.round(pg + (g - pg) * (k - pi) / (i - pi)); v[i] = g };
 const stroke = (i, g) => {
   const [pi, pg] = drawing.last, v = drawing.v;
-  // A fast stroke skips bands, so fill in the ones it crossed.
-  for (let k = pi; k !== i; k += Math.sign(i - pi)) if (k !== pi) v[k] = Math.round(pg + (g - pg) * (k - pi) / (i - pi));
-  v[i] = g; drawing.last = [i, g]; aim = [...v]; wave.classList.remove("fixed");
+  across(v, pi, pg, i, g); drawing.last = [i, g]; aim = [...v]; wave.classList.remove("fixed");
   const now = wave.querySelector(".now"); now.textContent = (g > 0 ? "+" : g < 0 ? "−" : "") + Math.abs(g) + " dB"; now.setAttribute("x", X(i)); now.setAttribute("y", Y(g) - 22);
   wave.querySelectorAll(".dot").forEach((c, k) => { c.setAttribute("r", k === i ? 9 : 5.5); c.setAttribute("aria-valuenow", aim[k]) });
   if (mine() && performance.now() - lastSent > 200) { lastSent = performance.now(); saveCurve([...v]) } // hear it as you draw
@@ -483,6 +512,104 @@ $("#bass").onchange = e => send({ op: "bass", level: +e.target.value });
 $("#space").onchange = e => send({ op: "space", name: e.target.value });
 $("#shooter").onchange = e => send({ op: "gameSound", kind: e.target.checked ? 3 : 0 });
 document.addEventListener("change", e => { const id = e.target.dataset?.sw; if (id) send({ op: "switch", id: +id, on: e.target.checked }) });
+
+/* ---------- music: what plays right now, shaped on its way to the bud ---------- */
+const tune = $("#tune"), HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], none = Array(10).fill(0);
+let N = { want: { on: false, much: 70, volume: "same", low: true }, title: "", curve: none, now: none }, plain = false, hand = null, toldAt = 0;
+let line_ = [...none], live = [...none], T = {};
+const TX = i => T.x + i * T.dx, TY = g => T.y - g * T.u;
+const lay = () => {
+  const w = innerWidth, h = innerHeight, side_ = Math.min(188, h * .26), y = h * .505;
+  T = { x: 48 + side_ + w * .085, dx: (w * .715 - 48 - side_ - w * .085) / 9, y, u: h * .0225, edge: 48 + side_, half: side_ / 2 };
+  tune.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  tune.innerHTML = HZ.map((f, i) => `<line class="tick" x1="${TX(i)}" x2="${TX(i)}" y1="${TY(6)}" y2="${TY(-6)}"/><text x="${TX(i)}" y="${TY(-6) + 24}">${f < 1000 ? f : f / 1000 + "k"}</text>`).join("") + Array(RIBS).fill("<path/>").join("") + `<path class="line"/>`
+    + HZ.map((f, i) => `<circle class="dot" r="5.5" cx="${TX(i)}" tabindex="-1" role="slider" aria-label="${f} hertz" aria-valuemin="-6" aria-valuemax="6" data-i="${i}"/>`).join("") + `<text class="now"/>`;
+  Object.assign($("#sleeve").style, { left: "48px", top: y - side_ / 2 - 60 + "px", width: side_ + "px", height: side_ + "px" });
+  Object.assign($("#from").style, { left: "48px", width: side_ + "px", top: y + side_ / 2 - 60 + 14 + "px" });
+  Object.assign($("#bend").style, { left: T.x - 22 + "px", top: TY(7) - 60 + "px", width: 9 * T.dx + 44 + "px", height: T.u * 14 + "px" });
+  tint(colours);
+};
+/** Two colours of the sleeve, dark enough to be seen on the light set. */
+let colours = null;
+const tint = c => { colours = c; tune.querySelectorAll("path:not(.line)").forEach((p, r) => p.style.setProperty("--c", c ? `color-mix(in oklab,${c[0]} ${100 - r / (RIBS - 1) * 100}%,${c[1]})` : "")) };
+const pick = img => {
+  const c = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }).getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0, 32, 32);
+  const d = c.getImageData(0, 0, 32, 32).data, bins = Array(24).fill(0);
+  for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]], hi = Math.max(r, g, b), q = hi - Math.min(r, g, b); if (q < 36 || hi < 50) continue; const h = (hi === r ? (g - b) / q + 6 : hi === g ? (b - r) / q + 2 : (r - g) / q + 4) % 6 * 4; bins[Math.floor(h) % 24] += q / 255 }
+  const one = bins.indexOf(Math.max(...bins)), far = bins.map((v, i) => { const a = Math.abs(i - one); return Math.min(a, 24 - a) > 1 ? v : 0 }), two = far.indexOf(Math.max(...far)), hsl = h => `hsl(${h * 15 + 7} 72% ${[3, 4, 5].includes(h >> 1) ? 32 : 42}%)`; // yellow and green look lighter than they are
+  tint(bins[one] < 6 ? null : [hsl(one), far[two] > bins[one] * .12 ? hsl(two) : `color-mix(in oklab,${hsl(one)},var(--ink) 45%)`]);
+};
+const cover = url => { const box = $("#sleeve"); if (!url) { box.innerHTML = ""; return tint(null) } const i = new Image(); i.alt = ""; i.onload = () => { pick(i); box.replaceChildren(i) }; i.src = url };
+/** What was done to it, in words. */
+const SAY = [[[0, 1], "more deep bass", "less rumble"], [[2], "more bass", "less boom"], [[3, 4], "more warmth", "less mud"], [[5, 6], "clearer voices", "softer voices"], [[7], "more bite", "less harshness"], [[8, 9], "more sparkle", "less hiss"]];
+const did = () => {
+  const w = N.want, by = N.gain, loud = w.volume !== "same" && Math.abs(by) >= .8 ? ` ${Math.abs(by).toFixed(0)} dB ${by > 0 ? "louder" : "quieter"} than ${N.app} plays it.` : "";
+  if (N.hand) return "Your own curve, kept for this song." + loud;
+  if (!N.known && N.seconds < 4) return "Listening to it…";
+  const all = SAY.map(([b, up, down]) => { const v = b.map(i => N.curve[i]).reduce((a, x) => Math.abs(x) > Math.abs(a) ? x : a); return [v, v > 0 ? up : down] }).filter(a => Math.abs(a[0]) >= .7).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).slice(0, 2);
+  const text = all.map(([v, t]) => (Math.abs(v) < 1.6 ? "a little " : "") + t).join(" and ");
+  return (text ? text[0].toUpperCase() + text.slice(1) + "." : "Well balanced already, so it stays as it is.") + loud + (N.known ? " Remembered from last time." : "");
+};
+const WHY = {
+  call: ["On a call", "Calls are left as they are. The music comes back after it."],
+  deaf: ["{} keeps its own sound", "Nothing of it reaches earmark. It may be muted, or exclusive mode is on in its settings."],
+  shut: ["{} keeps its own sound", "Part of it can't be shaped, so earmark leaves all of it alone."],
+  broken: ["{} keeps its own sound", "The headphones didn't open for earmark. It tries again in half a minute."],
+};
+const showSong = () => {
+  if (view !== "song") return;
+  const w = N.want, on = w.on, playing = on && !!N.on && !N.why, why = on && WHY[N.why];
+  const [head, by, note] = !on ? ["Every song, at its best", "", "earmark listens to what plays and shapes it for your " + (S.over ? "headphones" : "buds") + ", song by song. It works with Spotify, YouTube and any other player. Nothing is installed, and nothing leaves this PC."]
+    : why ? [why[0].replace("{}", N.app || "This app"), "", why[1]] : !N.app ? ["Play something", "", "Spotify, YouTube or any other player. earmark picks it up by itself."] : [N.title || N.app, N.artist ?? "", did()];
+  const t = $("#title"); t.classList.toggle("long", head.length > 34); swap(t, head); swap($("#by"), by); $("#by").hidden = !by;
+  const now = performance.now(), d = $("#did"); if (d.dataset.head !== head + w.volume + !!N.hand || now - toldAt > 3000) { if (d.dataset.t !== note) toldAt = now; d.dataset.head = head + w.volume + !!N.hand; swap(d, note) }
+  $("#tuned").hidden = $("#how").hidden = $("#vol_").hidden = !on; $("#start_").hidden = on; $("#plain").hidden = !playing; $("#auto").hidden = !playing || !N.hand;
+  $("#tuning").checked = on; $("#low").checked = w.low; const m = $("#much"); if (!m.matches(":active")) m.value = w.much; fillRange(m); m.nextElementSibling.textContent = m.value + "%";
+  check($$("#vol [data-v]"), b => b.dataset.v === w.volume); slide($("#vol"), $("#vol [aria-checked=true]"));
+  $("#from").textContent = playing ? N.app : ""; $("#over").textContent = playing && S.codec && !S.over ? "Over " + S.codec : "";
+  tune.classList.toggle("fixed", !playing); tune.querySelectorAll(".dot").forEach((c, i) => { c.tabIndex = playing ? 0 : -1; c.setAttribute("aria-valuenow", (N.curve[i] ?? 0).toFixed(1)) });
+};
+let ticked = 0;
+function stream(a, t) {
+  const dt = Math.min(.05, Math.max(.001, t - ticked)); ticked = t;
+  if (view !== "song" || !S.connected) return;
+  const k = calmly ? 1 : 1 - Math.exp(-dt * 9), q = 1 - Math.exp(-dt * 14), on = N.want.on && N.on, want = hand?.v ?? (plain || !on ? none : N.curve);
+  line_ = line_.map((v, i) => hand ? want[i] : v + (want[i] - v) * k);
+  live = live.map((v, i) => v + ((on ? N.now[i] : 0) - v) * q);
+  const tip = S.over ? a.rim : a.tip[1], y = line_.map(TY);
+  tune.querySelectorAll("path:not(.line)").forEach((p, r) => {
+    const f = (r - (RIBS - 1) / 2) / ((RIBS - 1) / 2);              // the strands spread where the song has something to say
+    p.setAttribute("d", curve(y.map((v, i) => v + f * (7 + 78 * live[i] ** 1.3 + 3 * Math.sin(t * .9 + i * .8 + f * 1.7))), [T.edge, T.y + f * T.half * .86], [tip[0], tip[1] + f * 6], T.x, T.dx));
+    p.style.opacity = (.85 - .5 * Math.abs(f)).toFixed(2);
+  });
+  tune.querySelector(".line").setAttribute("d", curve(y, [T.edge, T.y], tip, T.x, T.dx));
+  tune.querySelectorAll(".dot").forEach((c, i) => c.setAttribute("cy", y[i]));
+  $("#over").style.transform = `translate(${tip[0] - 14}px,${T.y + T.half - 60 + 14}px)`;
+}
+const tuning = change => { N.want = { ...N.want, ...change }; showSong(); send({ op: "song", want: N.want }) };
+$("#start").onclick = () => tuning({ on: true });
+$("#tuning").onchange = e => tuning({ on: e.target.checked });
+$("#low").onchange = e => tuning({ low: e.target.checked });
+$("#much").oninput = e => { fillRange(e.target); e.target.nextElementSibling.textContent = e.target.value + "%" };
+$("#much").onchange = e => tuning({ much: +e.target.value });
+$("#vol").onclick = e => { const v = e.target.dataset.v; if (v) tuning({ volume: v }) };
+$("#auto").onclick = () => send({ op: "draw", gains: null });
+const original = on => { if (plain === on) return; plain = on; $("#plain").classList.toggle("held", on); send({ op: "plain", on }) };
+$("#plain").onpointerdown = () => original(true);
+$("#plain").onkeydown = e => { if (e.key === " " || e.key === "Enter") original(true) };
+$("#plain").onkeyup = $("#plain").onblur = () => original(false);
+addEventListener("pointerup", () => original(false));
+const bend = e => {
+  const i = clamp(Math.round((e.clientX - T.x) / T.dx), 0, 9), g = clamp(Math.round((T.y - e.clientY) / T.u), -6, 6), t = tune.querySelector(".now");
+  across(hand.v, ...(hand.last ?? [i, g]), i, g); hand.last = [i, g];
+  t.textContent = (g > 0 ? "+" : g < 0 ? "−" : "") + Math.abs(g) + " dB"; t.setAttribute("x", TX(i)); t.setAttribute("y", TY(g) - 20);
+  tune.querySelectorAll(".dot").forEach((c, k) => c.setAttribute("r", k === i ? 9 : 5.5));
+  if (performance.now() - lastSent > 150) { lastSent = performance.now(); send({ op: "draw", gains: hand.v }) }
+};
+$("#bend").onpointerdown = e => { if (tune.classList.contains("fixed")) return; hand = { v: N.curve.map(v => Math.round(v)) }; $("#bend").setPointerCapture(e.pointerId); bend(e) };
+$("#bend").onpointermove = e => { if (hand) bend(e) };
+$("#bend").onpointerup = $("#bend").onpointercancel = () => { if (!hand) return; send({ op: "draw", gains: hand.v }); N.curve = hand.v; hand = null; tune.querySelector(".now").textContent = ""; tune.querySelectorAll(".dot").forEach(c => c.setAttribute("r", 5.5)) };
+tune.onkeydown = e => { const i = +e.target.dataset.i, by = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!by || isNaN(i)) return; e.preventDefault(); N.curve = N.curve.map((v, k) => k === i ? clamp(Math.round(v) + by, -6, 6) : Math.round(v)); send({ op: "draw", gains: N.curve }) };
 
 /* ---------- touch: the bud acts out the gesture you are looking at ---------- */
 const FN = { 0: "Nothing", 1: "Play or pause", 3: "Voice assistant", 5: "Previous track", 6: "Next track", 7: "Volume", 8: "Noise mode", 9: "Favourite", 10: "Skip tracks", 11: "Volume up", 12: "Volume down", 13: "Switch device", 14: "Spatial audio", 15: "Mute the mic", 16: "Next sound", 17: "Game mode", 18: "Bass", 19: "Treble" };
@@ -619,7 +746,7 @@ const show = () => {
   document.body.classList.toggle("away", !S.connected);
   $$("section").forEach(s => { const on = s.id === (S.connected ? view : "away"); s.classList.toggle("on", on); s.inert = !on });
   $("#who").textContent = nick(S.name) || "earmark"; $("#wake").textContent = S.over ? "Switch them on" : "Open the case";
-  if (S.connected) { showTabs(); showNoise(); showSound(); showTouch(); showDevices(); showBuds() }
+  if (S.connected) { showTabs(); showNoise(); showSound(); showSong(); showTouch(); showDevices(); showBuds() }
   pose();
 };
 const follow = (a, t) => {
@@ -638,7 +765,7 @@ const follow = (a, t) => {
     }
   }
   if (view === "devices" && S.connected) a.tools.forEach(([x, y], i) => $("#gear" + i).style.transform = `translate(${x - 110}px,${y + 22}px)`);
-  ribbon(a, t);
+  ribbon(a, t); stream(a, t);
 };
 const reveal = () => { $("#stage").style.opacity = 1 };
 const got = m => {
@@ -648,6 +775,8 @@ const got = m => {
   if (m.type === "said") { ringing = false; wait = null; say(m.text); show() }
   if (m.type === "programs") { programs = m.programs; show() }
   if (m.type === "rules") { rules = m.rules; apps = m.apps; taps = m.taps ?? []; $("#talk").checked = !!m.talk; if (S.connected) showTouch(); if (m.finish) paint(m.finish); if (m.popups) $("#popups").value = m.popups; drawRules() }
+  if (m.type === "song") { if (hand) m.curve = N.curve; N = m; showSong() }
+  if (m.type === "cover") cover(m.url);
   if (m.type === "front") stage?.front(m.on);
 };
 if (host) {
@@ -658,12 +787,23 @@ if (host) {
 else { addEventListener("focus", () => stage?.front(true)); addEventListener("blur", () => stage?.front(false)) }
 
 /* Opened in a normal browser there are no buds, so act like some: for working on the look. */
-const fake = { name: "OnePlus Nord Buds 4 Pro", own: true, wears: true, neck: false, rings: true, links: true, taps: true, game: 40, room: 3, modes: ["off", "clear", "low", "mid", "max", "smart"], sounds: ["Balanced", "Bass", "Serenade"].map((name, id) => ({ id, name })), bands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+const fake = { name: "My earbuds", own: false, wears: true, neck: false, rings: true, links: true, taps: true, game: 40, room: 3, modes: ["off", "clear", "low", "mid", "max", "smart"], sounds: ["Balanced", "Bass", "Serenade"].map((name, id) => ({ id, name })), bands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
   stops: [[2, "Noise cancelling"], [4, "Transparency"], [1, "Off"]].map(([bit, name]) => ({ bit, name })), touches: [[1, 0], [1, 5, 6, 3, 17, 0], [5, 6, 3, 17, 0], [8, 3, 17, 0], [7, 10, 0]],
-  connected: true, codec: "AAC", firmware: "158.158.105", ears: { 1: { level: 84, worn: true, out: true }, 2: { level: 61, worn: true, out: true }, 3: { level: 72 } }, noise: "max", cycle: 6, eq: 4, bass: 2, gameSound: 3, promptVolume: 6, switches: { 4: true, 6: true, 17: true, 55: true, 27: false, 29: true, 40: false }, custom: [{ id: 4, name: "Night bus", gains: [5, 4, 2, 0, -2, -1, 1, 3, 4, 2] }], prefer: "", hosts: [{ id: "A1", name: "Laptop", connected: true, thisPc: true, main: true, playing: true }, { id: "B2", name: "OnePlus 13", connected: true }], gestures: [[1, 1, 0], [1, 2, 6], [1, 3, 5], [1, 4, 8], [1, 5, 7], [2, 1, 0], [2, 2, 1], [2, 3, 6], [2, 4, 8], [2, 5, 7]].map(([dev, act, fn]) => ({ dev, button: 1, act, fn })) };
-let demoTaps = [{ dev: 2, act: 3, do: "mic" }];
+  connected: true, codec: "AAC", firmware: "1.2.0", ears: { 1: { level: 84, worn: true, out: true }, 2: { level: 61, worn: true, out: true }, 3: { level: 72 } }, noise: "max", cycle: 6, eq: 4, bass: 2, gameSound: 3, promptVolume: 6, switches: { 4: true, 6: true, 17: true, 55: true, 27: false, 29: true, 40: false }, custom: [{ id: 4, name: "Night bus", gains: [5, 4, 2, 0, -2, -1, 1, 3, 4, 2] }], prefer: "", hosts: [{ id: "A1", name: "Laptop", connected: true, thisPc: true, main: true, playing: true }, { id: "B2", name: "Phone", connected: true }], gestures: [[1, 1, 0], [1, 2, 6], [1, 3, 5], [1, 4, 8], [1, 5, 7], [2, 1, 0], [2, 2, 1], [2, 3, 6], [2, 4, 8], [2, 5, 7]].map(([dev, act, fn]) => ({ dev, button: 1, act, fn })) };
+/* …and a song, with a sleeve of its own. */
+const song = { type: "song", want: { on: true, much: 70, volume: "louder", low: true }, app: "Spotify", title: "Paper Lanterns", artist: "The Night Ferry", on: true, why: "", known: false, seconds: 42, hand: false, curve: [1.2, 2.9, 1.4, -.6, -1.1, 0, .4, -2.3, -.6, .8], gain: 4.6, now: none };
+const sleeve = () => { const c = document.createElement("canvas"); c.width = c.height = 300; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, "#1c2350"); g.addColorStop(.62, "#7a3f6d"); g.addColorStop(1, "#e88b5a"); x.fillStyle = g; x.fillRect(0, 0, 300, 300); for (const [a, b, r] of [[92, 96, 25], [190, 66, 17], [222, 150, 31], [140, 178, 14], [58, 190, 11]]) { const l = x.createRadialGradient(a, b, 2, a, b, r * 2.4); l.addColorStop(0, "#ffdf9e"); l.addColorStop(.38, "#ffb45c"); l.addColorStop(1, "#ffb45c00"); x.fillStyle = l; x.fillRect(0, 0, 300, 300) } x.fillStyle = "#141a3a"; x.beginPath(); x.moveTo(0, 262); x.quadraticCurveTo(150, 238, 300, 266); x.lineTo(300, 300); x.lineTo(0, 300); x.fill(); return c.toDataURL() };
+let watching, demoTaps = [{ dev: 2, act: 3, do: "mic" }];
 function demo(m) {
   if (m.op === "hello") got({ type: "rules", taps: demoTaps, rules: [{ app: "valorant", noise: "max", eq: "Bass", game: true }, { app: "Zoom", noise: "clear", eq: null, game: null }], apps: ["Discord", "Spotify", "Zoom"] });
+  if (m.op === "song") Object.assign(song, { want: m.want, on: m.want.on, gain: { same: -.4, even: 1.2, louder: 4.6 }[m.want.volume] });
+  if (m.op === "draw") { song.hand = !!m.gains; song.curve = m.gains ?? [1.2, 2.9, 1.4, -.6, -1.1, 0, .4, -2.3, -.6, .8] }
+  if (["song", "draw", "plain", "watch"].includes(m.op)) {
+    const beat = () => { const t = performance.now() / 1000, b = Math.exp(-(t % .52) * 7), h = Math.exp(-((t + .26) % .52) * 11); got({ ...song, now: none.map((_, i) => song.on ? clamp((i < 3 ? .34 + .62 * b * (1 - i * .16) : i > 6 ? .22 + .5 * h : .42 + .16 * Math.sin(t * 2.3 + i * 1.3)) + .05 * Math.sin(t * 9 + i * 2), 0, 1) : 0) }) };
+    if (m.op === "watch") { clearInterval(watching); if (m.on) { if (!$("#sleeve img")) got({ type: "cover", url: sleeve() }); watching = setInterval(beat, 80) } }
+    return beat();
+  }
+  if (m.op === "apps") drawRules();
   if (m.op === "noise") { fake.noise = m.mode; fake.smartLevel = "mid" }
   if (m.op === "switch") fake.switches[m.id] = m.on;
   if (m.op === "eq") fake.eq = m.id;
@@ -684,7 +824,7 @@ function demo(m) {
   got({ type: "state", state: structuredClone(fake) });
 }
 
-measure(); addEventListener("resize", () => { measure(); show() });
+measure(); lay(); addEventListener("resize", () => { measure(); lay(); show() });
 fetch("buds.bin").then(r => r.arrayBuffer()).then(b => {
   stage = Stage($("#stage"), b);
   pose(); paint(finish); stage.still();                    // the closed case is the first thing you see

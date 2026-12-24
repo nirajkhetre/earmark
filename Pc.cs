@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace Earmark;
 
@@ -127,7 +128,7 @@ internal static class Audio
                 {
                     all.GetSession(i, out var s);
                     s.GetState(out int state);
-                    if (state == 1 && s.GetProcessId(out uint pid) == 0 && pid != 0) who.Add(pid);
+                    if (state == 1 && s.GetProcessId(out uint pid) >= 0 && pid != 0) who.Add(pid);
                 }
             }
             who.Remove((uint)Environment.ProcessId);
@@ -168,8 +169,155 @@ internal static class Audio
         return (client, (IAudioCaptureClient)capture);
     }
 
+    /* ---------- standing in for an app's sound ---------- */
+
+    /// <summary>What is left of an app's own sound while earmark plays it instead: 100 dB less, which nobody hears. Windows hands sound over as floats, so turning it up again loses nothing.</summary>
+    public const float Held = 1e-5f;
+    public static readonly WaveFormat Stereo = new() { Tag = 3, Channels = 2, Rate = Song.Rate, Bytes = Song.Rate * 8, Block = 8, Bits = 32 };
+
+    /// <param name="Id">Names the program's file, which survives the program.</param>
+    public sealed record Source(uint Pid, bool Active, string Id, IAudioSessionControl2 Control)
+    {
+        public string App => Path.GetFileNameWithoutExtension(Id.Split("%b")[0]);
+    }
+
+    /// <summary>Everything that has sound open on an output, except this app and Windows itself.</summary>
+    public static List<Source> Sources(IMMDevice d)
+    {
+        var found = new List<Source>();
+        Part<IAudioSessionManager2>(d).GetSessionEnumerator(out var all);
+        all.GetCount(out int n);
+        for (int i = 0; i < n; i++)
+        {
+            all.GetSession(i, out var s);
+            if (s.GetProcessId(out uint pid) < 0 || pid == 0 || pid == Environment.ProcessId) continue; // above 0: sound that comes through Windows' own media engine
+            s.GetState(out int state);
+            s.GetSessionIdentifier(out var id);
+            if (id?.Contains('\\') != true) id = File(pid);              // Windows' media engine leaves the program out
+            if (state != 2 && id != "") found.Add(new(pid, state == 1, id, s)); // 2: its program is gone
+        }
+        return found;
+    }
+
+    private static string File(uint pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById((int)pid);
+            try { return p.MainModule?.FileName ?? p.ProcessName + ".exe"; } catch (System.ComponentModel.Win32Exception) { return p.ProcessName + ".exe"; }
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; }
+    }
+
+    /// <summary>The output Windows plays to, or one by name for testing.</summary>
+    public static IMMDevice? Output(string? name = null)
+    {
+        if (name != null) return Endpoints(Render).FirstOrDefault(d => Name(d).Contains(name, StringComparison.OrdinalIgnoreCase));
+        Finder().GetDefaultAudioEndpoint(Render, 1, out var usual);
+        return usual;
+    }
+    public static string Which(IMMDevice d) => Id(d);
+
+    /// <summary>The volume of an output, in dB below full.</summary>
+    public static float Volume(IMMDevice d) { Part<IAudioEndpointVolume>(d).GetMasterVolumeLevel(out float db); return db; }
+
+    /// <summary>The app's own slider in the volume mixer, 0 to 1. Spotify's slider is this one.</summary>
+    public static float Slider(Source v) { ((ISimpleAudioVolume)v.Control).GetMasterVolume(out float x); return x; }
+
+    /// <summary>Whether the app sends any sound and nobody has turned it down to nothing. This is read before our own hold on it.</summary>
+    public static bool Sounds(Source v)
+    {
+        ((ISimpleAudioVolume)v.Control).GetMute(out bool muted);
+        ((IAudioMeterInformation)v.Control).GetPeakValue(out float peak);
+        return !muted && peak > 1e-4f && Slider(v) > 0;
+    }
+
+    /// <summary>Makes one app inaudible, on every output. Its slider stays where it is.</summary>
+    /// <returns>True when something still had to be turned down.</returns>
+    public static bool Hold(string app)
+    {
+        bool any = false;
+        foreach (var v in Endpoints(Render).SelectMany(Sources).Where(v => v.App == app)) any |= Set(v, x => x != Held, Held);
+        return any;
+    }
+
+    /// <summary>Gives every app its own sound back, also the ones that closed in the meantime: Windows remembers their volume for next time.</summary>
+    public static void Free()
+    {
+        foreach (var v in Endpoints(Render, Any).SelectMany(d => { try { return Sources(d); } catch (COMException) { return []; } })) Set(v, x => x == Held, 1); // unplugged ones have no list
+        using var all = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Internet Explorer\LowRegistry\Audio\PolicyConfig\PropertyStore");
+        foreach (var name in all?.GetSubKeyNames() ?? [])
+            try
+            {
+                using var k = all!.OpenSubKey(name + @"\{219ED5A0-9CBF-4F3A-B927-37C9E5C5F14F}", true);
+                if (k?.GetValue("4") is not byte[] { Length: > 24 } b) continue; // the volume of each channel, after a header of 24 bytes
+                bool mine = false;
+                for (int i = 24; i + 4 <= b.Length; i += 4) if (BitConverter.ToSingle(b, i) == Held) { BitConverter.TryWriteBytes(b.AsSpan(i), 1f); mine = true; }
+                if (mine) k.SetValue("4", b, RegistryValueKind.Binary);
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+    }
+
+    private static bool Set(Source v, Func<float, bool> which, float to)
+    {
+        bool any = false;
+        var none = Guid.Empty;
+        try
+        {
+            var c = (IChannelAudioVolume)v.Control;
+            c.GetChannelCount(out int n);
+            for (int i = 0; i < n; i++) { c.GetChannelVolume(i, out float x); if (which(x)) { c.SetChannelVolume(i, to, ref none); any = true; } }
+        }
+        catch (COMException) { } // it closed this very moment
+        return any;
+    }
+
+    /// <summary>The sound of one program, taken from Windows before it reaches the output.</summary>
+    public static (IAudioClient, IAudioCaptureClient) Take(uint pid, WaitHandle ready)
+    {
+        var ask = Marshal.AllocHGlobal(12);
+        try
+        {
+            Marshal.Copy([1, (int)pid, 0], 0, ask, 3);                    // a program and whatever it started
+            var v = new Variant { Type = 65, Size = 12, Blob = ask };
+            var id = typeof(IAudioClient).GUID;
+            var done = new Done();
+            ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref id, ref v, done, out var op);
+            if (!done.Rang.Wait(3000)) throw new COMException("Windows didn't answer.");
+            op.GetActivateResult(out int hr, out var got);
+            Marshal.ThrowExceptionForHR(hr);
+            var client = (IAudioClient)got;
+            var format = Stereo;
+            client.Initialize(0, 0x88060000, 2_000_000, 0, ref format, 0); // loopback, by events, converted to our format
+            client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle());
+            id = typeof(IAudioCaptureClient).GUID;
+            client.GetService(ref id, out var capture);
+            return (client, (IAudioCaptureClient)capture);
+        }
+        finally { Marshal.FreeHGlobal(ask); }
+    }
+
+    public static (IAudioClient, IAudioRenderClient, IAudioClockAdjustment) Play(IMMDevice d)
+    {
+        var client = Part<IAudioClient>(d);
+        var format = Stereo;
+        client.Initialize(0, 0x88100000, 1_000_000, 0, ref format, 0);    // converted to its format, at a speed we may trim
+        var id = typeof(IAudioRenderClient).GUID;
+        client.GetService(ref id, out var render);
+        id = typeof(IAudioClockAdjustment).GUID;
+        client.GetService(ref id, out var clock);
+        return (client, (IAudioRenderClient)render, (IAudioClockAdjustment)clock);
+    }
+
+    private sealed class Done : IActivateAudioInterfaceCompletionHandler, IAgileObject
+    {
+        public readonly ManualResetEventSlim Rang = new();
+        public void ActivateCompleted(IActivateAudioInterfaceAsyncOperation op) => Rang.Set();
+    }
+    [DllImport("Mmdevapi.dll", ExactSpelling = true, PreserveSig = false)] private static extern void ActivateAudioInterfaceAsync([MarshalAs(UnmanagedType.LPWStr)] string path, ref Guid id, ref Variant options, IActivateAudioInterfaceCompletionHandler done, out IActivateAudioInterfaceAsyncOperation op);
+
     [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct Key { public Guid Set; public int Id; }
-    [StructLayout(LayoutKind.Explicit, Size = 24)] public struct Variant { [FieldOffset(0)] public ushort Type; [FieldOffset(8)] public nint Text; }
+    [StructLayout(LayoutKind.Explicit, Size = 24)] public struct Variant { [FieldOffset(0)] public ushort Type; [FieldOffset(8)] public nint Text; [FieldOffset(8)] public int Size; [FieldOffset(16)] public nint Blob; }
     [StructLayout(LayoutKind.Sequential, Pack = 2)] public struct WaveFormat { public ushort Tag, Channels; public int Rate, Bytes; public ushort Block, Bits, Extra; }
     [StructLayout(LayoutKind.Sequential)] public struct KsProperty { public Guid Set; public int Id, Flags; }
     [DllImport("ole32.dll")] private static extern int PropVariantClear(ref Variant v);
@@ -197,7 +345,7 @@ internal interface IPropertyStore { void GetCount(out int n); void GetAt(int i, 
 [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IAudioEndpointVolume
 {
-    void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); void _11();
+    void _1(); void _2(); void _3(); void _4(); void _5(); void GetMasterVolumeLevel(out float db); void _7(); void _8(); void _9(); void _10(); void _11();
     void SetMute([MarshalAs(UnmanagedType.Bool)] bool off, ref Guid who);
     void GetMute([MarshalAs(UnmanagedType.Bool)] out bool off);
 }
@@ -205,10 +353,14 @@ internal interface IAudioEndpointVolume
 internal interface IAudioClient
 {
     void Initialize(int share, uint flags, long buffer, long period, ref Audio.WaveFormat format, nint session);
-    void _1(); void _2(); void _3(); void _4(); void _5(); void _6();
+    void GetBufferSize(out int frames);
+    void _2();
+    void GetCurrentPadding(out int frames);
+    void _4(); void _5(); void _6();
     void Start();
     void Stop();
-    void _7(); void _8();
+    void Reset();
+    void SetEventHandle(nint handle);
     void GetService(ref Guid id, [MarshalAs(UnmanagedType.IUnknown)] out object o);
 }
 [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -225,9 +377,28 @@ internal interface IAudioSessionEnumerator { void GetCount(out int n); void GetS
 internal interface IAudioSessionControl2
 {
     void GetState(out int state);
-    void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10();
+    void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8();
+    void GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? id);
+    void _10();
     [PreserveSig] int GetProcessId(out uint pid);
 }
+[ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface ISimpleAudioVolume { void _1(); void GetMasterVolume(out float v); void _3(); void GetMute(out bool v); }
+
+[ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioMeterInformation { void GetPeakValue(out float v); }
+[ComImport, Guid("1C158861-B533-4B30-B1CF-E853E51C59B8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IChannelAudioVolume { void GetChannelCount(out int n); void SetChannelVolume(int i, float v, ref Guid who); void GetChannelVolume(int i, out float v); }
+[ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioRenderClient { void GetBuffer(int frames, out nint data); void ReleaseBuffer(int frames, int flags); }
+[ComImport, Guid("F6E4C0A0-46D9-4FB8-BE21-57A3EF2B626C"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioClockAdjustment { void SetSampleRate(float rate); }
+[ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IActivateAudioInterfaceAsyncOperation { void GetActivateResult(out int hr, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[ComImport, Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IActivateAudioInterfaceCompletionHandler { void ActivateCompleted(IActivateAudioInterfaceAsyncOperation op); }
+[ComImport, Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAgileObject;
 [ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IDeviceTopology { void GetConnectorCount(out int n); void GetConnector(int i, out IConnector c); }
 [ComImport, Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

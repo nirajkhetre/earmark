@@ -10,7 +10,7 @@ namespace Earmark;
 public sealed record Rule(string App, string? Noise, string? Eq, bool? Game);
 /// <param name="Popups">loud, silent or off.</param>
 /// <param name="Talk">Switch to transparency while someone near the PC is speaking.</param>
-public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null);
+public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null, Taste? Song = null);
 
 /// <summary>Something chosen by hand in one app, and in how many visits in a row. What: noise, eq or game.</summary>
 public sealed record Habit(string App, string What, string Value, int Times, bool Asked = false)
@@ -30,6 +30,8 @@ internal static class Program
             case "--check": return Check.Protocol();
             case "--listen": return Check.Listen();
             case "--hear": return Check.Hear(args[1..]);
+            case "--song": return Check.Songs(args[1..]);
+            case "--guard": return Tuner.Guard(int.Parse(args[1]));
             case "--try": return Check.Live().GetAwaiter().GetResult();
             case "--demo":
                 ApplicationConfiguration.Initialize();
@@ -89,6 +91,10 @@ public sealed class App : ApplicationContext
     private readonly Dictionary<string, Habit?> _visit = [];
     private string? _front; // the app the person is in; earmark itself doesn't count
     private Habit? _offer;
+    private readonly Tuner _song = new(Path.Combine(Home, "songs.json"));
+    private readonly System.Windows.Forms.Timer _beat = new() { Interval = 80 }; // runs only while the window shows the music
+    private string? _cover;
+    private int _beats;
 
     public App(string[]? shot, bool tray, WaitHandle open)
     {
@@ -101,6 +107,9 @@ public sealed class App : ApplicationContext
         _buds.Tapped += (dev, act) => _ui.BeginInvoke(() => Touched(dev, act));
         _voice = new Voice(on => _ui.BeginInvoke(() => Heard(on)), why => _ui.BeginInvoke(() => Say(why)));
         _habit.Tick += (_, _) => { _habit.Stop(); foreach (var what in _chose.ToList()) Learn(what); _chose.Clear(); };
+        _beat.Tick += (_, _) => { if (Form.ActiveForm is Window || ++_beats % 6 == 0) Beat(); };
+        if (_settings.Song is { On: true }) Task.Run(Audio.Free); // in case the PC went off in the middle of a song
+        SystemEvents.SessionEnding += (_, _) => _song.Stop();
         _buds.Start();
 
         _hotkey = new Hotkey(() => Do(() => _buds.Noise(_buds.State.Noise == "clear" ? "max" : "clear")));
@@ -119,6 +128,7 @@ public sealed class App : ApplicationContext
         _here = s.Connected;
         if (!_settling && s.Noise != "clear") _calm = null; // changed by hand in the meantime, and that wins
         _voice.Listen(_shot == null && _settings.Talk && s.Connected && (s.Wears ? s.Ears[1].Worn || s.Ears[2].Worn : s.Ears[1].Out || s.Ears[2].Out) && (_calm != null || Cancels(s.Noise)));
+        _song.Listen(_settings.Song ?? new(), Here);
         _tray.Text = s.Connected ? string.Join("  ", new[] { (s.Neck ? "Battery" : "Left", 1), ("Right", 2) }.Where(p => s.Ears[p.Item2].Level != null).Select(p => $"{p.Item1} {s.Ears[p.Item2].Level}%").DefaultIfEmpty("earmark: connected")) : "earmark: nothing connected";
         Tell(json);
     }
@@ -157,6 +167,7 @@ public sealed class App : ApplicationContext
     {
         if (_window is { IsDisposed: false }) { _window.WindowState = FormWindowState.Normal; _window.Activate(); return; }
         _window = new Window(Handle, _shot);
+        _window.FormClosed += (_, _) => { _beat.Stop(); _song.Plain = false; };
         _window.Show();
     }
 
@@ -175,7 +186,7 @@ public sealed class App : ApplicationContext
             if (login.Checked) k.SetValue("earmark", $"\"{Environment.ProcessPath}\" --tray"); else k.DeleteValue("earmark", false);
         };
         m.Items.Add(login);
-        m.Items.Add("Quit", null, async (_, _) => { _tray.Visible = false; Drop(); _settling = true; if (_calm is { } calm) await _buds.Noise(calm); await Undo(); _hotkey.DestroyHandle(); _buds.Dispose(); ExitThread(); });
+        m.Items.Add("Quit", null, async (_, _) => { _tray.Visible = false; Drop(); _settling = true; _beat.Stop(); _song.Stop(); if (_calm is { } calm) await _buds.Noise(calm); await Undo(); _hotkey.DestroyHandle(); _buds.Dispose(); ExitThread(); });
         m.Opening += (_, _) =>
         {
             using var k = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -314,7 +325,30 @@ public sealed class App : ApplicationContext
                 _popup.Tell(_buds.State.Json(), [new("link", _buds.State.Ears[1].Out == _buds.State.Ears[2].Out ? 2 : _buds.State.Ears[1].Out ? 0 : 1)], _settings.Finish, Loud); // a taste of it
                 break;
             case "apps": SendRules(); break;
+            case "song":
+                var want = m.GetProperty("want").Deserialize<Taste>(Json)!;
+                Save(_settings with { Song = want with { Much = Math.Clamp(want.Much, 0, 100) } });
+                _song.Listen(_settings.Song!, Here);
+                Beat();
+                break;
+            case "watch":
+                _cover = null;
+                _beat.Enabled = B("on");
+                if (_beat.Enabled) Beat();
+                break;
+            case "plain": _song.Plain = B("on"); break;
+            case "draw": _song.Draw(m.GetProperty("gains").Deserialize<float[]>()); break;
         }
+    }
+
+    private bool Here => Tuner.Testing || _shot == null && _buds.State.Connected;
+
+    /// <summary>Tells the window what is playing and what is being done to it.</summary>
+    private void Beat()
+    {
+        var cover = _song.Cover ?? "";
+        if (cover != _cover) { _cover = cover; _window?.Post(JsonSerializer.Serialize(new { type = "cover", url = cover }, Json)); }
+        _window?.Post(_song.Json(_settings.Song ?? new()));
     }
 
     private void SetTap(int dev, int act, Tap? tap)
