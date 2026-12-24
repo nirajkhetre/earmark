@@ -25,12 +25,26 @@ internal static class Program
                 Application.Run(new Demo(args[1..]));
                 return 0;
         }
+        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, "earmark-open");
         using var one = new Mutex(true, "earmark-one-copy", out bool first);
-        if (!first) return 0;
+        if (!first)
+        {
+            AllowSetForegroundWindow(-1); // opened again while it sits in the tray: the running copy comes to the front
+            if (args.Length == 0) open.Set();
+            return 0;
+        }
         ApplicationConfiguration.Initialize();
-        Application.Run(new App(args is ["--shot", _, ..] ? args[1..] : null, args is ["--tray"]));
+        try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            MessageBox.Show("earmark draws its window with Microsoft Edge WebView2, which is missing on this PC.\n\nInstall the Evergreen Runtime from\nhttps://developer.microsoft.com/microsoft-edge/webview2\nand open earmark again.", "earmark", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 1;
+        }
+        Application.Run(new App(args is ["--shot", _, ..] ? args[1..] : null, args is ["--tray"], open));
         return 0;
     }
+
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int pid);
 }
 
 public sealed class App : ApplicationContext
@@ -56,7 +70,7 @@ public sealed class App : ApplicationContext
     private string? _ruled; // the app whose rule just ran, until that has been told
     private bool _settling, _here;
 
-    public App(string[]? shot, bool tray)
+    public App(string[]? shot, bool tray, WaitHandle open)
     {
         _shot = shot;
         _ = _ui.Handle;
@@ -69,6 +83,7 @@ public sealed class App : ApplicationContext
         _settle.Tick += async (_, _) => { _settle.Stop(); await Settle(); };
         _onFront = (_, _, _, _, _, _, _) => { _settle.Stop(); _settle.Start(); };
         SetWinEventHook(3, 3, 0, _onFront, 0, 0, 0); // EVENT_SYSTEM_FOREGROUND
+        ThreadPool.RegisterWaitForSingleObject(open, (_, _) => _ui.BeginInvoke(Show), null, -1, false);
         if (!tray) Show();
     }
 

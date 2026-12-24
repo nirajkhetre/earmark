@@ -13,10 +13,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationIcon>earmark.ico</ApplicationIcon>
     <Version>0.1.0</Version>
+    <!-- dotnet publish -c Release with self-contained: one exe that brings its own .NET, for the releases page. Keep the patch current. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+    <RuntimeFrameworkVersion Condition="'$(SelfContained)' == 'true'">9.0.23</RuntimeFrameworkVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
-    <Content Include="ui.html;pop.html;stage.js;buds.bin;earmark.ico;sounds\*.opus" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ui.html;pop.html;stage.js;buds.bin;earmark.ico;THIRD-PARTY-NOTICES.txt;sounds\*.opus" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The WebView2 package always adds its WPF half; this app only uses WinForms. -->
   <Target Name="DropWpf" BeforeTargets="ResolveAssemblyReferences">

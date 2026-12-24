@@ -1,0 +1,356 @@
+<!doctype html>
+<!-- The website, https://nirajkhetre.github.io/earmark/. It runs the app's own stage.js, pop.html and ui.html, with made-up buds. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>earmark: OnePlus Nord Buds 4 Pro app for Windows, a HeyMelody alternative</title>
+<meta name="description" content="Control OnePlus Nord Buds 4 Pro from your PC: noise cancelling, equalizer, touch controls, game mode and battery. A free, open-source HeyMelody alternative for Windows 10 and 11.">
+<link rel="canonical" href="https://nirajkhetre.github.io/earmark/">
+<link rel="icon" href="earmark.ico">
+<meta name="theme-color" content="#eceeef">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="earmark">
+<meta property="og:title" content="earmark: control OnePlus Nord Buds 4 Pro from Windows">
+<meta property="og:description" content="Noise cancelling, equalizer, touch controls and battery on your PC. Free, open source and unofficial. Try it in your browser.">
+<meta property="og:url" content="https://nirajkhetre.github.io/earmark/">
+<meta property="og:image" content="https://nirajkhetre.github.io/earmark/docs/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="earmark: Nord Buds 4 Pro, at home on Windows">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that controls OnePlus Nord Buds 4 Pro: noise cancelling, equalizer, touch controls, game mode and battery. An unofficial HeyMelody alternative for PC.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.1.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/sound.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
+</script>
+<link rel="preload" href="buds.bin" as="fetch" crossorigin>
+<style>
+:root{--ink:#14171a;--soft:#535b63;--line:#14171a1f;--fill:#14171a12;--sea:#0b7f9d;--paper:#eceeef;--go:cubic-bezier(.2,.8,.2,1);--text:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--show:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;--edge:max(24px,5.5vw)}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:90px;-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--text);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--sea);outline-offset:3px;border-radius:8px}
+h1,h2{font-family:var(--show);font-weight:600;letter-spacing:-.038em;line-height:1.02;text-wrap:balance}
+h1{font-size:clamp(39px,4.9vw,84px)}
+h2{font-size:clamp(38px,4.6vw,74px)}
+p{text-wrap:pretty}
+
+header{position:fixed;inset:0 0 auto;z-index:10;height:76px;padding:0 var(--edge);display:flex;align-items:center;gap:30px;font-size:15px}
+header::before{content:"";position:absolute;inset:0 0 -18px;z-index:-1;background:linear-gradient(var(--paper) 45%,#eceeef00);pointer-events:none}
+header a{text-decoration:none}
+header a:not(.get,.name){color:var(--soft);transition:color .2s}
+header a:hover{color:var(--ink)}
+.name{font:600 19px/1 var(--show);letter-spacing:-.015em;margin-right:auto}
+.get{display:inline-flex;align-items:center;height:52px;padding:0 28px;border-radius:26px;background:var(--ink);color:#fff!important;font-weight:600;text-decoration:none;transition:background .2s,transform .35s var(--go)}
+.get:hover{background:#2b3137}.get:active{transform:scale(.97)}
+.get:focus-visible{border-radius:26px}
+header .get{height:38px;padding:0 18px;font-size:14px}
+
+/* the set: one live picture behind every scene */
+#stage,.poster{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;display:block}
+#stage{cursor:grab;touch-action:pan-y;opacity:0;transition:opacity .9s}
+#stage.live{opacity:1}
+#stage:active{cursor:grabbing}
+.poster{object-fit:cover}
+
+.act{position:relative;height:135vh;pointer-events:none}
+.act:first-of-type{height:115vh}
+.words{position:sticky;top:0;min-height:100vh;min-height:100svh;padding:76px 0 30px var(--edge);width:47%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.words>*{pointer-events:auto;position:relative}
+.words::before{content:"";position:absolute;inset:12% -4% 8% 0;background:radial-gradient(closest-side,#e7e9eaf2 45%,#e7e9ea00);opacity:0;transition:opacity .6s}
+[data-act=noise].on .words::before,[data-act=ear].on .words::before,[data-act=pops].on .words::before{opacity:1}
+.words p{margin-top:24px;max-width:44ch;font-size:clamp(17px,1.3vw,20px);color:var(--soft)}
+.js .words>*{opacity:0;transform:translateY(22px);transition:opacity .3s,transform .4s}
+.js .on .words>*{opacity:1;transform:none;transition:opacity .7s var(--go) calc(.08s + var(--n,0)*.07s),transform .9s var(--go) calc(.08s + var(--n,0)*.07s)}
+.words>:nth-child(2){--n:1}.words>:nth-child(3){--n:2}.words>:nth-child(4){--n:3}
+.do{margin-top:34px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px}
+.words .fine{margin-top:18px;font-size:14px;max-width:none}
+
+/* the app's segmented control, on plain radio buttons */
+.seg{display:flex;position:relative;padding:4px;border:0;border-radius:26px;background:var(--fill);max-width:100%}
+.seg label{position:relative;height:44px;padding:0 20px;display:grid;place-items:center;white-space:nowrap;font-size:15px;color:var(--soft);cursor:pointer;transition:color .3s;border-radius:22px}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.seg label:hover,.seg label:has(:checked){color:var(--ink)}
+.seg label:has(:focus-visible){outline:2px solid var(--sea);outline-offset:-2px}
+.thumb{position:absolute;top:4px;bottom:4px;left:0;width:0;border-radius:22px;background:#fff;box-shadow:0 1px 2px #14171a1f,0 6px 18px #14171a14;transition:transform .55s var(--go),width .55s var(--go)}
+.say{display:block;min-height:1.55em}
+.key{height:48px;padding:0 22px;border-radius:24px;background:#ffffffb8;box-shadow:0 0 0 1px #14171a12,0 6px 18px #14171a0d;font-size:15px;transition:background .2s,transform .35s var(--go)}
+.key:hover{background:#fff}.key:active{transform:scale(.96)}
+.key:focus-visible{border-radius:24px}
+.keys{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px;max-width:440px}
+.charge{margin-top:34px;display:flex;align-items:center;gap:22px;width:min(400px,100%)}
+.charge output{font:600 46px/1 var(--show);letter-spacing:-.04em;font-variant-numeric:tabular-nums;min-width:2.6em}
+.charge small{font-size:.5em;color:var(--soft);font-weight:500;margin-left:2px}
+input[type=range]{appearance:none;flex:1;min-width:0;height:44px;background:none;cursor:pointer;--v:72%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ink) var(--v),#14171a26 var(--v))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ink) var(--v),#14171a26 var(--v))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #14171a40,0 4px 14px #14171a26}
+input[type=range]::-moz-range-thumb{border:0;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #14171a40,0 4px 14px #14171a26}
+.quiet{display:flex;gap:9px;align-items:center;margin-top:20px;font-size:14px;color:var(--soft);cursor:pointer}
+.quiet input{accent-color:var(--ink);width:16px;height:16px;margin:0}
+#drop{position:fixed;top:0;left:50%;width:465px;height:225px;margin-left:-232.5px;border:0;z-index:20;pointer-events:none;transform-origin:50% 0;background:transparent}
+
+/* below the scenes, plain paper */
+.sheet{position:relative;z-index:2;background:var(--paper);padding:clamp(90px,12vw,170px) var(--edge)}
+.sheet+.sheet{padding-top:0}
+.lead{max-width:56ch;margin-top:22px;color:var(--soft);font-size:clamp(17px,1.3vw,20px)}
+#window{position:relative;width:min(1120px,100%);aspect-ratio:1120/720;margin:56px auto 0;border-radius:14px;overflow:hidden;background:var(--paper);box-shadow:0 0 0 1px #14171a1a,0 2px 6px #14171a14,0 40px 90px -20px #14171a3d}
+#window iframe{width:1120px;height:720px;border:0;transform-origin:0 0;display:block}
+#window img{display:none;width:100%;height:100%;object-fit:cover}
+dl{margin-top:56px;border-top:1px solid var(--line)}
+dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 40px;padding:24px 0;border-bottom:1px solid var(--line)}
+dt{font:600 21px/1.35 var(--show);letter-spacing:-.015em}
+dd{margin:0;color:var(--soft);max-width:64ch}
+kbd{font:inherit;font-size:.86em;padding:.1em .5em;border-radius:6px;background:#fff;box-shadow:0 0 0 1px var(--line),0 1px 0 1px var(--line);color:var(--ink)}
+ol{margin:56px 0 0;padding:0;list-style:none;counter-reset:n;display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+ol li{counter-increment:n;color:var(--soft);max-width:36ch}
+ol li::before{content:counter(n);display:block;font:600 46px/1 var(--show);letter-spacing:-.04em;color:var(--ink);margin-bottom:16px}
+ol b{color:var(--ink);font-weight:600}
+details{border-bottom:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;gap:24px;padding:24px 0;cursor:pointer;list-style:none;font:600 21px/1.35 var(--show);letter-spacing:-.015em}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:11px;height:11px;margin:7px 6px 0;border:solid var(--ink);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);transition:transform .4s var(--go)}
+[open]>summary::after{transform:translateY(6px) rotate(225deg)}
+details p{padding:0 40px 28px 0;max-width:68ch;color:var(--soft)}
+.asks{margin-top:56px;border-top:1px solid var(--line)}
+footer{position:relative;z-index:2;background:var(--paper);padding:0 var(--edge) 60px;font-size:14px;color:var(--soft)}
+footer div{border-top:1px solid var(--line);padding-top:28px;display:flex;flex-wrap:wrap;gap:16px 40px;justify-content:space-between}
+footer p{max-width:78ch}
+footer nav{display:flex;gap:24px}
+
+/* a tall screen: words above, buds below */
+@media (max-aspect-ratio:1/1){
+  .words{width:100%;padding:calc(76px + 3svh) 24px 24px;justify-content:flex-start}
+  .words::before{inset:0 0 auto;height:56%;background:linear-gradient(#e9ebecf2 70%,#e9ebec00)}
+  .words p{margin-top:16px}.do,.keys,.charge{margin-top:22px}
+  header{gap:20px;height:66px}
+}
+@media (max-width:760px){
+  body{font-size:16px}
+  header a:not(.get,.name){display:none}
+  .seg label{padding:0 11px;font-size:14px}
+  [data-seg=finish]{display:none}
+  .key{height:44px;padding:0 16px;font-size:14px}.keys{gap:8px}
+  #window{aspect-ratio:1400/900}#window iframe{display:none}#window img{display:block}
+  dl div,ol{grid-template-columns:1fr}
+  .wide{display:none}
+}
+@media (min-width:761px){.slim{display:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{transition-duration:.01s!important;transition-delay:0s!important}}
+</style>
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+<picture><source media="(max-aspect-ratio:1/1)" srcset="docs/hero-tall.webp"><img class="poster" src="docs/hero.webp" alt="OnePlus Nord Buds 4 Pro hovering over their open charging case" fetchpriority="high"></picture>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<header>
+  <a class="name" href="#top">earmark</a>
+  <a href="#app">Try it</a>
+  <a href="#earbuds">Earbuds</a>
+  <a href="#questions">Questions</a>
+  <a href="https://github.com/nirajkhetre/earmark">GitHub</a>
+  <a class="get" href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download</a>
+</header>
+
+<main>
+<section class="act on" data-act="hero" id="top"><div class="words">
+  <h1>Nord&nbsp;Buds&nbsp;4&nbsp;Pro, at home on Windows.</h1>
+  <p>HeyMelody only runs on phones. earmark brings the noise cancelling, equalizer, touch controls and battery of your OnePlus Nord Buds 4 Pro to your PC.</p>
+  <div class="do">
+    <a class="get" href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download for Windows</a>
+    <fieldset class="seg" data-seg="finish"><i class="thumb"></i>
+      <label><input type="radio" name="finish" value="gray" checked>Radiant Gray</label><label><input type="radio" name="finish" value="black">Raven Black</label></fieldset>
+  </div>
+  <p class="fine">Free, open source, unofficial. Windows 10 and 11.</p>
+</div></section>
+
+<section class="act" data-act="noise"><div class="words">
+  <h2>Choose how much you hear.</h2>
+  <p>Three levels of noise cancelling, a smart one, or transparency. <span class="say" id="level" aria-live="polite">For streets, trains and planes.</span></p>
+  <div class="do"><fieldset class="seg" data-seg="noise"><i class="thumb"></i>
+    <label><input type="radio" name="noise" value="clear">Transparency</label><label><input type="radio" name="noise" value="off">Off</label><label><input type="radio" name="noise" value="low">Low</label><label><input type="radio" name="noise" value="mid">Medium</label><label><input type="radio" name="noise" value="max" checked>Max</label></fieldset></div>
+</div></section>
+
+<section class="act" data-act="ear"><div class="words">
+  <h2>Take one out. It notices.</h2>
+  <p>earmark knows which bud is in an ear, which is out and which is in the case, and shows it the moment it happens. Auto-pause stops the music for you.</p>
+  <div class="do"><button class="key" id="wear" type="button">Take it out</button></div>
+</div></section>
+
+<section class="act" data-act="case"><div class="words">
+  <h2>See the charge, not just a number.</h2>
+  <p>Each bud and the case fill up to their real level. <span class="say" id="charged" aria-live="polite">Drag it and see.</span></p>
+  <div class="charge"><output id="percent" for="charge">72<small>%</small></output><input type="range" id="charge" min="0" max="100" value="72" aria-label="Battery level"></div>
+</div></section>
+
+<section class="act" data-act="touch"><div class="words">
+  <h2>Your taps, your rules.</h2>
+  <p>Set what each gesture does, separately for the left and the right bud: play, skip, volume, noise control, game mode or nothing at all.</p>
+  <div class="do"><fieldset class="seg" data-seg="gesture"><i class="thumb"></i>
+    <label><input type="radio" name="gesture" value="1">Tap</label><label><input type="radio" name="gesture" value="2" checked>Double</label><label><input type="radio" name="gesture" value="3">Triple</label><label><input type="radio" name="gesture" value="hold">Hold</label><label><input type="radio" name="gesture" value="slide">Slide</label></fieldset></div>
+</div></section>
+
+<section class="act" data-act="pops"><div class="words">
+  <h2>It tells you, then gets out of the way.</h2>
+  <p>Keep earmark in the tray. When something changes, it drops in from the top of the screen. These are the real ones, so look up.</p>
+  <div class="keys">
+    <button class="key" type="button" data-pop="link">Connect</button><button class="key" type="button" data-pop="noise">Next noise level</button><button class="key" type="button" data-pop="game">Game mode</button><button class="key" type="button" data-pop="case">One in the case</button><button class="key" type="button" data-pop="low">Low battery</button>
+  </div>
+  <label class="quiet"><input type="checkbox" id="loud" checked>Play their sounds</label>
+</div></section>
+
+<section class="sheet" id="app">
+  <h2>The real window, running right here.</h2>
+  <p class="lead wide">This is the app itself with a made-up pair of buds. Open Sound and draw a curve, change a double tap, or add a rule for a game. Nothing gets installed.</p>
+  <p class="lead slim">On a computer you can use the app right on this page, with a made-up pair of buds.</p>
+  <div id="window"><iframe src="ui.html" title="earmark, running with made-up buds" loading="lazy"></iframe><img src="docs/sound.webp" alt="The ten-band equalizer in earmark, drawn as a curve that leaves the bud" loading="lazy" width="1400" height="900"></div>
+</section>
+
+<section class="sheet">
+  <h2>What it controls</h2>
+  <dl>
+    <div><dt>Noise control</dt><dd>Low, Medium, Max, Smart, Off and Transparency. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> flips between noise cancelling and transparency from any app.</dd></div>
+    <div><dt>Equalizer</dt><dd>Balanced, Bass and Serenade, plus up to three ten-band curves you draw yourself. They are saved on the buds, so your phone plays them too. BassWave, 3D audio and shooter sound are here as well.</dd></div>
+    <div><dt>Rules for each app</dt><dd>Max noise cancelling and game mode for a game, transparency for a call. The buds follow the app in front, and go back when you leave it.</dd></div>
+    <div><dt>Touch controls</dt><dd>Tap, double tap, triple tap, hold and slide, set for each bud.</dd></div>
+    <div><dt>Everything else</dt><dd>Game mode, low latency, auto-pause, two devices at once, Swift Pair, voice prompt volume and find my buds.</dd></div>
+    <div><dt>Private by design</dt><dd>No account and no tracking. earmark talks to your buds over Bluetooth and to nothing else. It never sends firmware commands.</dd></div>
+  </dl>
+</section>
+
+<section class="sheet" id="earbuds">
+  <h2>Which earbuds work?</h2>
+  <dl>
+    <div><dt>OnePlus Nord Buds 4 Pro</dt><dd>Works. Tested on one pair, with firmware 158.158.105.</dd></div>
+    <div><dt>Other OnePlus Buds and Nord Buds</dt><dd>Planned. They use HeyMelody too, but each model has its own settings and has to be checked on a real pair.</dd></div>
+    <div><dt>OPPO Enco</dt><dd>Planned, for the same reason. Have a pair? <a href="https://github.com/nirajkhetre/earmark/issues/new">Tell us the model</a>.</dd></div>
+  </dl>
+</section>
+
+<section class="sheet" id="install">
+  <h2>Ready in a minute</h2>
+  <ol>
+    <li><b>Pair the buds with Windows</b> as usual, in the Bluetooth settings.</li>
+    <li><b><a href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe">Download earmark.exe</a> and open it.</b> There is nothing to install. The first start takes a few seconds.</li>
+    <li><b>If Windows warns you,</b> choose More info, then Run anyway. It does that for new apps that aren't signed with a paid certificate. The <a href="https://github.com/nirajkhetre/earmark">code is open</a> if you want to look first.</li>
+  </ol>
+</section>
+
+<section class="sheet" id="questions">
+  <h2>Questions</h2>
+  <div class="asks">
+    <details><summary>Is there a HeyMelody app for Windows or PC?</summary><p>Not an official one. HeyMelody is made for Android and iOS. earmark is an independent app that covers the same settings on Windows for the OnePlus Nord Buds 4 Pro.</p></details>
+    <details><summary>How do I change noise cancelling on OnePlus Nord Buds 4 Pro from a laptop?</summary><p>Open earmark and pick a level, or press Ctrl, Alt and N together to flip between noise cancelling and transparency. You can also set a rule, so it changes with the app you are using.</p></details>
+    <details><summary>Do I still need my phone?</summary><p>Not for these settings. For firmware updates, yes: earmark never sends firmware commands, and they are blocked in the code.</p></details>
+    <details><summary>earmark can't find my buds. What now?</summary><p>Check that they are connected in the Windows Bluetooth settings. If you renamed them, set the EARMARK_NAME environment variable to the new name.</p></details>
+    <details><summary>Does it work on Mac or Linux?</summary><p>No, only on Windows 10 and 11, on 64-bit PCs.</p></details>
+    <details><summary>Is this made by OnePlus or OPPO?</summary><p>No. It is unofficial, and not affiliated with either.</p></details>
+  </div>
+</section>
+</main>
+
+<footer><div>
+  <p>earmark is free under the MIT licence. OnePlus, Nord Buds, OPPO, Enco and HeyMelody are trademarks of their owners, named here only to say what the app works with.</p>
+  <nav><a href="https://github.com/nirajkhetre/earmark">GitHub</a><a href="https://github.com/nirajkhetre/earmark/releases">Releases</a><a href="https://github.com/nirajkhetre/earmark/issues">Report a bug</a></nav>
+</div></footer>
+
+<script src="stage.js"></script>
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const calmly = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const acts = $$(".act"), TAN = Math.tan(12 * Math.PI / 180), SEA = [.07, .50, .63], EMBER = [.90, .085, .018];
+let stage = null, act = "hero", noise = "max", charge = .72, gesture = 2, finish = "gray", worn = 0, cues = [];
+
+/* ---------- the scenes ---------- */
+const NOISE = { off: ["You hear the room as it is.", 1, 0], clear: ["The microphones let the room in.", .62, 0], low: ["Takes the edge off a quiet room.", .85, .42], mid: ["For cafés and shared offices.", .9, .68], max: ["For streets, trains and planes.", .95, 1.08] };
+/** A camera that keeps the set clear of the words: beside them on a wide screen, in the room left below them on a tall one. x, y is the middle of the set, w and h half its size. */
+const shot = (x, y, w, h) => {
+  const H = $("#stage").clientHeight, a = innerWidth / H, tall = innerWidth <= innerHeight, last = $(`[data-act=${act}] .words`).lastElementChild;
+  const top = last.offsetTop + last.offsetHeight + 8, down = tall ? (top + innerHeight) / H - 1 : 0, room = tall ? (innerHeight - top) / H * .94 : .74;   // in half screens
+  const side = tall ? 0 : a * .42, d = Math.max(w / (a * (tall ? .9 : .43)), h / Math.max(room, .2)) / TAN, half = d * TAN, look = [x - side * half, y + down * half, 0];
+  return { eye: [look[0], look[1] + d * .035, d], look, calm: [side, -down] };
+};
+const GONE = { out: 1, seen: 0 }, full = (k, l = 1) => ({ level: k, juice: l, tint: k <= .2 ? EMBER : SEA });
+const stand = i => { const s = i ? -1 : 1; return { out: 1, seen: 1, p: [-19 * s, 6, 6], r: [2, 22 * s, -4 * s] } };
+const SCENES = {
+  hero: () => ({ ...shot(28, 0, 37, 35), floor: -32, buds: [{ out: 1, seen: 1, p: [16, 15, 12], r: [8, 26, 26] }, { out: 1, seen: 1, p: [37, 13, 4], r: [6, -38, -16] }], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, led: [.12, .9, .25] }),
+  noise: () => { const [, waves, hush] = NOISE[noise]; return { ...shot(0, 0, 36, 24), floor: -42, lines: 1, noise: waves, hush, ink: noise === "clear" ? [.05, .42, .52] : [.16, .24, .30], buds: [stand(0), stand(1)], charge: [full(.84), full(.61), full(.72, 0)] } },
+  ear: () => { const loud = worn !== 2, b = stand(1); b.p = [24, 6, 0];
+    return { ...shot(-4, 0, 46, 38), floor: -60, lines: 1, noise: loud ? 1 : .95, hush: loud ? 0 : 1.08, ears: [{ up: 1, p: [-27, 1, -10], r: [0, 13, 0] }, { up: 0 }], buds: [{ out: 1, seen: 1, fit: worn ? "in" : "near" }, b], charge: [full(.84), full(.61), full(.72, 0)] } },
+  case: () => ({ ...shot(6, 1, 32, 32), floor: -18, buds: [{ out: 0, seen: 1, p: [0, 0, 0], r: [0, 0, 0] }, { out: 0, seen: 1, p: [0, 0, 0], r: [0, 0, 0] }], case: { p: [6, 3, 0], r: [17, 0, 0], lid: .96, size: .78, seen: 1 }, led: charge <= .2 ? [1, .015, .008] : [.12, .9, .25], charge: [full(charge), full(charge), full(charge)].map(c => ({ ...c, flow: charge > .2 && charge < 1 })) }),
+  touch: () => ({ ...shot(2, 0, 20, 24), floor: -44, glow: [.08, .52, .72], buds: [{ out: 1, seen: 1, p: [2, 7, 10], r: [4, 66, 13] }, { ...GONE, p: [60, 0, -40] }] }),
+  pops: () => { const o = SCENES.noise(); return { ...o, ...shot(0, 0, 38, 26), noise: o.noise * .7, lines: .6 } },
+};
+const pose = () => {
+  if (!stage) return;
+  stage.place({ float: calmly ? 0 : 1, lines: 0, noise: 0, hush: 0, ink: [.16, .24, .30], paper: [.845, .855, .865], led: [0, 0, 0], ears: [{ up: 0 }, { up: 0 }], charge: [0, 1, 2].map(() => ({ juice: 0 })), case: { p: [0, -104, -30], seen: 0 }, ...SCENES[act]() });
+  stage.gesture(0, act === "touch" ? gesture : null);
+  if (calmly) stage.still();
+};
+/* the bud goes in, seals, and the quiet spreads from there */
+const wear = on => {
+  cues.forEach(clearTimeout); worn = on ? 1 : 0; pose();
+  cues = on ? [setTimeout(() => { worn = 2; pose(); stage?.ripple(0) }, 530)] : [];
+  $("#wear").textContent = on ? "Take it out" : "Put it in";
+};
+const enter = name => {
+  if (name === act) return; act = name;
+  acts.forEach(a => a.classList.toggle("on", a.dataset.act === name));
+  cues.forEach(clearTimeout); worn = 0; pose();
+  if (name === "ear") { $("#wear").textContent = "Take it out"; cues = [setTimeout(() => wear(true), calmly ? 0 : 950)] }
+  if (name === "pops") pops();
+};
+
+/* ---------- controls ---------- */
+const thumb = f => { const l = f.querySelector(":checked").parentNode, t = f.querySelector(".thumb"); t.style.width = l.offsetWidth + "px"; t.style.transform = `translateX(${l.offsetLeft}px)` };
+const PICK = {
+  noise(v) { noise = v; $("#level").textContent = NOISE[v][0] },
+  gesture(v) { gesture = +v || v },
+  finish(v) { finish = v; stage?.finish(v); if (calmly) stage?.still() },
+};
+$$(".seg").forEach(f => f.onchange = e => { PICK[f.dataset.seg](e.target.value); thumb(f); pose() });
+$("#wear").onclick = () => wear(!worn);
+$("#charge").oninput = e => { const v = +e.target.value; charge = v / 100; e.target.style.setProperty("--v", v + "%"); $("#percent").firstChild.data = v; $("#charged").textContent = v <= 20 ? "Low: the case light turns red, and a pop-up says so." : v === 100 ? "Full: time to go." : "Charging, with a green light."; pose() };
+
+/* ---------- the pop-ups: the app's own page, over this one ---------- */
+let drop = null;
+const buds = { ears: {}, noise: "max", smartLevel: "mid", bass: 2, switches: { 4: true, 27: true, 29: true, 40: false } }, bud = (level, out = true, worn = out) => ({ level, out, worn, charging: !out });
+const pops = () => drop ??= new Promise(ok => {
+  const f = Object.assign(document.createElement("iframe"), { id: "drop", src: "pop.html", title: "earmark pop-up", tabIndex: -1, allow: "autoplay" }); f.setAttribute("aria-hidden", true);
+  f.onload = () => { const wait = setInterval(() => { if (!f.contentWindow.eval("stage")) return; clearInterval(wait); ok(f.contentWindow.eval("got")) }, 60) };
+  document.body.append(f); fit();
+});
+let told = 0;
+$(".keys").onclick = async e => {
+  const kind = e.target.dataset.pop; if (!kind) return;
+  buds.ears = { 1: bud(84), 2: bud(61), 3: bud(null, false, false) }; buds.ears[3].charging = false;
+  let side = 2;
+  if (kind === "noise") { const all = ["low", "mid", "max", "clear", "off"]; noise = buds.noise = all[(all.indexOf(noise) + 1) % 5]; const r = $(`[name=noise][value=${noise}]`); r.checked = true; PICK.noise(noise); thumb(r.closest(".seg")); pose() }
+  if (kind === "game") buds.switches[40] = !buds.switches[40];
+  if (kind === "case") { side = 0; buds.ears[1] = bud(84, false) }
+  if (kind === "low") { side = 1; buds.ears[2] = bud(18) }
+  (await pops())({ n: ++told, state: structuredClone(buds), finish, loud: $("#loud").checked, moments: [{ kind, side }] });
+};
+
+/* ---------- the page ---------- */
+const view = $("#window iframe");
+const fit = () => {
+  view.style.transform = `scale(${$("#window").clientWidth / 1120})`;
+  if ($("#drop")) $("#drop").style.transform = `scale(${Math.min(1.15, innerWidth / 465)})`;
+};
+const look = () => { const mid = innerHeight * .55; enter((acts.findLast(a => a.getBoundingClientRect().top <= mid) ?? acts[0]).dataset.act) };
+addEventListener("scroll", look, { passive: true });
+addEventListener("resize", () => { fit(); $$(".seg").forEach(thumb); pose() });
+fit(); $$(".seg").forEach(thumb); document.fonts?.ready.then(() => $$(".seg").forEach(thumb));
+/* each 3D picture only moves while it can be seen */
+new IntersectionObserver(([e]) => view.contentWindow?.dispatchEvent(new Event(e.isIntersecting ? "focus" : "blur"))).observe($("#window"));
+const near = new IntersectionObserver(es => { es.forEach(e => e.target.seen = e.isIntersecting); stage?.front(!calmly && acts.some(a => a.seen)) }); acts.forEach(a => near.observe(a));
+
+fetch("buds.bin").then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(b => {
+  stage = Stage($("#stage"), b); pose(); stage.still(); $("#stage").classList.add("live"); stage.start(); look(); if (calmly) stage.front(false);
+}).catch(e => { console.warn("The 3D view couldn't start:", e.message); $("#stage").remove() });   // the still picture behind it stays
+</script>
+</body>
+</html>

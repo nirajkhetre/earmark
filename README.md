@@ -1,4 +1,4 @@
-<img src="docs/banner.webp" alt="earmark, an unofficial app that controls OnePlus Nord Buds 4 Pro from Windows: noise control, equalizer, touch and battery" width="100%">
+<a href="https://nirajkhetre.github.io/earmark/"><img src="docs/banner.webp" alt="earmark, an unofficial app that controls OnePlus Nord Buds 4 Pro from Windows: noise control, equalizer, touch and battery" width="100%"></a>
 
 <h1 align="center">earmark: control OnePlus Nord Buds 4 Pro from Windows</h1>
 
@@ -8,13 +8,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/nirajkhetre/earmark/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nirajkhetre/earmark?style=flat-square&color=5fc3d0&labelColor=1c1e22"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-1c1e22?style=flat-square">
   <img alt=".NET 9" src="https://img.shields.io/badge/.NET-9-1c1e22?style=flat-square">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/nirajkhetre/earmark?style=flat-square&color=5fc3d0&labelColor=1c1e22"></a>
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
+  <a href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe"><b>Download for Windows</b></a> ·
+  <a href="https://nirajkhetre.github.io/earmark/"><b>Try it in your browser</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#supported-earbuds">Supported earbuds</a> ·
   <a href="#faq">FAQ</a>
@@ -49,10 +51,16 @@ Keep earmark in the tray. A card drops from the top of the screen when the buds 
 
 ## Install
 
-There is no ready-made download yet, so build it once. You need Windows 10 or 11, the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and [Git](https://git-scm.com/download/win).
-
 1. Pair the buds with Windows as usual, under Bluetooth settings.
-2. Run:
+2. [Download earmark.exe](https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe) and open it. There is nothing to install; the first start takes a few seconds.
+
+You need 64-bit Windows 10 or 11. The file isn't signed with a paid certificate, so Windows may warn you the first time: choose **More info**, then **Run anyway**.
+
+Closing the window keeps earmark in the tray, next to the clock. Right-click the icon there to start it with Windows or to quit.
+
+### Build it yourself
+
+With the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and [Git](https://git-scm.com/download/win):
 
 ```
 git clone https://github.com/nirajkhetre/earmark.git
@@ -111,13 +119,16 @@ No. It is unofficial and not affiliated with either.
 
 To work on the look with made-up data, run `python -m http.server` here and open `ui.html` or `pop.html`. `pop.check.js` plays every pop-up in every state and lists text that does not fit.
 
+`dotnet publish -c Release --self-contained` makes the single file on the releases page.
+
 - **Protocol (`Buds.cs`).** The buds listen on a Bluetooth serial channel (RFCOMM, service `0000079A-D102-11E1-9B23-00025B00A5A5`). earmark opens it, reads everything once, then waits for pushes; it never polls. The window only shows what the buds report, so every change is read back.
 - **Window (`ui.html`, `stage.js`).** WebView2 with plain WebGL2 and no library. The 3D model is built from scratch by `model/build.py` (numpy, scipy, scikit-image) into `buds.bin`; run it again only to change the shape.
 - **Pop-ups (`Popup.cs`, `pop.html`).** They load when the buds connect, sleep between cards, never take the focus, and stay away while an exclusive full-screen game or a presentation owns the screen.
 - **Sounds (`model/sound.py`).** Composed from scratch with numpy, scipy and ffmpeg into `sounds/`.
+- **Website (`index.html`).** GitHub Pages serves this folder as it is, so the site runs the same `stage.js`, `pop.html` and `ui.html` as the app.
 
 ## Credits
 
-Written from the protocol notes of [QuickBuds](https://github.com/spizganed/QuickBuds) (GPL-3.0) and [nordbuds](https://github.com/chirag3082/nordbuds) (MIT). No code is copied from either.
+Written from the protocol notes of [QuickBuds](https://github.com/spizganed/QuickBuds) (GPL-3.0) and [nordbuds](https://github.com/chirag3082/nordbuds) (MIT). No code is copied from either. The download includes .NET and the WebView2 SDK by Microsoft, under [their own licenses](THIRD-PARTY-NOTICES.txt).
 
 earmark is released under the [MIT license](LICENSE). OnePlus, Nord Buds, OPPO, Enco and HeyMelody are trademarks of their owners, named here only to say what the app works with.
