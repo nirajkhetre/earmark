@@ -62,7 +62,7 @@ public sealed class Moments
         if (was.Bass != null && now.Bass != null && was.Bass != now.Bass) set.Add(new("bass"));
         if (app != null && set.Count > 0) news.Add(set[0] with { App = app, Also = [.. set.Skip(1).Select(m => m.Name ?? m.Kind)] });
         else news.AddRange(set);
-        return s.Neck ? [.. news.Select(n => n.Kind is "low" or "full" ? n with { Side = 2 } : n)] : news; // a neckband has one battery
+        return s.Neck ? [.. news.Where(n => n.Kind is not ("in" or "out" or "case")).Select(n => n.Kind is "low" or "full" ? n with { Side = 2 } : n)] : news; // a neckband has one battery
     }
 }
 

@@ -118,7 +118,7 @@ public sealed class App : ApplicationContext
         if (s.Connected && !_here) { _active = null; _settle.Start(); } // the app may have been in front already
         _here = s.Connected;
         if (!_settling && s.Noise != "clear") _calm = null; // changed by hand in the meantime, and that wins
-        _voice.Listen(_shot == null && _settings.Talk && s.Connected && (s.Ears[1].Worn || s.Ears[2].Worn) && (_calm != null || Cancels(s.Noise)));
+        _voice.Listen(_shot == null && _settings.Talk && s.Connected && (s.Wears ? s.Ears[1].Worn || s.Ears[2].Worn : s.Ears[1].Out || s.Ears[2].Out) && (_calm != null || Cancels(s.Noise)));
         _tray.Text = s.Connected ? string.Join("  ", new[] { (s.Neck ? "Battery" : "Left", 1), ("Right", 2) }.Where(p => s.Ears[p.Item2].Level != null).Select(p => $"{p.Item1} {s.Ears[p.Item2].Level}%").DefaultIfEmpty("earmark: connected")) : "earmark: nothing connected";
         Tell(json);
     }
@@ -269,11 +269,12 @@ public sealed class App : ApplicationContext
                 SendRules();
                 break;
             case "noise": Do(() => _buds.Noise(m.GetProperty("mode").GetString()!)); break;
-            case "cycle": Do(() => _buds.HoldCycle(I("mask"))); break;
+            case "cycle": Do(() => _buds.HoldCycle(I("mask"), I("dev"), I("act"))); break;
             case "switch": Do(() => _buds.Switch(I("id"), B("on"))); break;
             case "eq": Do(() => _buds.SelectEq(I("id"))); break;
             case "curve": Do(() => _buds.SaveEq(m.GetProperty("preset").Deserialize<Preset>(Json)!)); break;
             case "forget": Do(() => _buds.DeleteEq(I("id"))); break;
+            case "space": Do(() => _buds.Spatial(m.GetProperty("name").GetString()!)); break;
             case "bass": Do(() => _buds.BassLevel(I("level"))); break;
             case "gameSound": Do(() => _buds.GameSound(I("kind"))); break;
             case "prompt": Do(() => _buds.PromptVolume(I("level"))); break;

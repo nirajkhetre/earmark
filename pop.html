@@ -160,11 +160,12 @@ const set = {
 const NOISE = { off: ["Noise control off", "You hear the room as it is", 1.1, 0], clear: ["Transparency", "The room comes in", .7, 0], low: ["Low noise cancelling", "Takes the edge off", 1, .75], mid: ["Medium noise cancelling", "For cafés and offices", 1, 1.6], max: ["Max noise cancelling", "For streets, trains and planes", 1, 6], smart: ["Smart noise cancelling", "Follows the noise around you", 1, 1.6], adaptive: ["Adaptive noise control", "Moves between quiet and open", 1, 1.2] };
 const LOW = 20, SEA = [.07, .50, .63], EMBER = [.90, .085, .018], WHO = ["Left", "Right"], FLAT = Array(10).fill(0);
 /** What a sound looks and sounds like, going by its name: every model has its own set. */
-const SHAPES = [[/bass/i, [.85, .95, .8, .45, .1, -.12, -.18, -.12, -.05, 0], 1], [/serenade|vocal|clea?r|crisp|highs/i, [-.2, -.15, 0, .3, .7, .95, .9, .55, .2, 0], 2], [/bold|punchy|vibrant|dyn|zimmer|dawn|sunrise|galax/i, [.7, .6, .3, 0, -.2, -.15, .1, .4, .6, .5], 3], [/warm|gentle|soft/i, [.3, .45, .5, .4, .2, 0, -.1, -.2, -.25, -.3], 3]];
+const SHAPES = [[/bass|electronic/i, [.85, .95, .8, .45, .1, -.12, -.18, -.12, -.05, 0], 1], [/serenade|vocal|voice|treble|pop|clea?r|crisp|highs/i, [-.2, -.15, 0, .3, .7, .95, .9, .55, .2, 0], 2], [/bold|punchy|vibrant|dyn|zimmer|dawn|sunrise|galax|dirac|rock|immersion/i, [.7, .6, .3, 0, -.2, -.15, .1, .4, .6, .5], 3], [/warm|gentle|soft|classical/i, [.3, .45, .5, .4, .2, 0, -.1, -.2, -.25, -.3], 3]];
 const like = name => SHAPES.find(s => s[0].test(name)) ?? [0, FLAT, 0];
 /** A curve of any number of bands, drawn with ten. */
 const ten = g => FLAT.map((_, i) => { const x = i / 9 * (g.length - 1), k = Math.min(Math.floor(x), g.length - 2); return g[k] + (g[k + 1] - g[k]) * (x - k); });
-const nick = () => (state.name ?? "Nord Buds 4 Pro").replace(/^(OnePlus|OPPO|realme) (?!Buds$)/i, "");
+const nick = () => (state.name ?? "Nord Buds 4 Pro").replace(/^(OnePlus|OPPO|realme|Nothing|CMF) (?!(Buds|Ear)$)/i, "");
+const word = (k, or) => state.words?.[k] ?? or;                  // what their own app calls it, where that differs
 /** Buds with a single strength just have noise cancelling on. */
 const plain = () => state.noise === "max" && state.modes?.filter(m => ["low", "mid", "max", "smart"].includes(m)).length < 2;
 const EYE = -mm(HIGH / 2 - CY), SUNK = -34;
@@ -207,7 +208,7 @@ const SCENES = {
     const both = side === 2, who = both ? [0, 1] : [side], q = quiet(), n = NOISE[state.noise], w = 196 + ({ mid: 15, smart: 7, adaptive: 12 }[state.noise] ?? 0);
     const o = both ? { ...base(), w: 226, buds: [away(0), away(1)] } : single(side, { w }), x = both ? 168 : w - 60;
     who.forEach(i => { o.ears[i] = { up: 1, p: [mm(i ? x : -x), -1, 0], r: [0, i ? 10 : -10, 0] }; o.buds[i] = { out: 1, seen: 1, fit: "near" }; });
-    return { ...o, h: 56, r: 56, zoom: .58, title: both ? "Both buds in" : `${WHO[side]} bud in`, sub: plain() ? "Noise cancelling on" : n?.[0] ?? "Ready when you are", noise: 1.25, hush: 0, a: both ? "" : o.a, z: both ? "" : o.z, hold: 2700, sound: ["in", both ? null : side],
+    return { ...o, h: 56, r: 56, zoom: .58, title: both ? "Both buds in" : `${WHO[side]} bud in`, sub: plain() ? "Noise cancelling on" : state.words?.[state.noise] ? word(state.noise) + " noise cancelling" : n?.[0] ?? "Ready when you are", noise: 1.25, hush: 0, a: both ? "" : o.a, z: both ? "" : o.z, hold: 2700, sound: ["in", both ? null : side],
       beats: who.flatMap((i, k) => [[430 + k * 130, o => o.buds[i].fit = "in"], [800 + k * 130, o => { Object.assign(o, q); stage.ripple(i); }]]) };
   },
   out({ side }) {
@@ -237,7 +238,7 @@ const SCENES = {
     return { ...o, lines: .6, noise: .3, title: state.neck ? "Battery is low" : both ? "Buds are low" : `${WHO[side]} bud is low`, sub: both ? "Time to charge" : "Rest it in the case", sound: ["low"], hold: 4200 };
   },
   noise() {
-    const m = state.noise, name = { off: "Off", clear: "Transparency", low: "Low", mid: "Medium", max: plain() ? "On" : "Max", smart: "Smart", adaptive: "Adaptive" }[m];
+    const m = state.noise, name = plain() ? "On" : word(m, { off: "Off", clear: "Transparency", low: "Low", mid: "Medium", max: "Max", smart: "Smart", adaptive: "Adaptive" }[m]);
     return pill({ sub: m === "clear" ? "" : m === "adaptive" ? "Noise control" : "Noise cancelling", title: name, full: m === "clear" ? name : m === "off" || plain() ? "Noise cancelling " + name.toLowerCase() : name + " noise cancelling", amp: { off: 1, clear: .85, low: .5, mid: .27, max: .02, smart: .7, adaptive: .6 }[m], live: m === "smart" || m === "adaptive",
       ink: m === "off" ? [.27, .30, .33] : SEA, rank: { off: 0, clear: 0, low: 1, mid: 2, max: 3, smart: 4, adaptive: 4 }[m], sound: ["noise-" + (m === "adaptive" ? "smart" : m)], beats: m === "clear" ? [[60, o => { o.glass = 1; }]] : [] });
   },
@@ -246,24 +247,25 @@ const SCENES = {
   talk: () => pill({ sub: "", title: "Someone's talking", amp: .9, live: 1, rank: 0, sound: ["talk"], hold: 1900, beats: [[60, o => { o.glass = 1; }]] }),
   mic: ({ name }) => pill({ sub: "Microphone", title: name === "on" ? "On" : "Muted", ink: name === "on" ? SEA : [.72, .14, .07], amp: name === "on" ? .8 : .02, live: name === "on", rank: name === "on" ? 1 : 0, sound: ["mic-" + name] }),
   ask({ name, app, also }) {                                     // the only one that wants something, so it waits longest
-    const [what] = also, like = what === "noise" ? SCENES.noise() : what === "eq" ? SCENES.eq({ name }) : pill({ title: "Game mode" + (name === "on" ? "" : " off"), amp: .6 });
+    const [what] = also, like = what === "noise" ? SCENES.noise() : what === "eq" ? SCENES.eq({ name }) : pill({ title: word(6, "Game mode") + (name === "on" ? "" : " off"), amp: .6 });
     return { ...like, sub: `In ${app}, always`, title: like.title + "?", glass: 0, ask: 1, rank: 0, sound: ["ask"], hold: 7000, beats: what === "eq" ? like.beats : [] };
   },
   kept: ({ app }) => pill({ sub: "Remembered for", title: app, amp: .25, rank: 1, sound: ["kept"], hold: 1700 }),
   game() {
-    const on = state.switches[state.game ?? 40], w = on ? 194 : 208, close = [0, 1].map(i => { const b = stand(i, w - 56, 0, 24), s = i ? -1 : 1; b.r = [-6, 52 * s, 10 * s]; return b; });
-    const cold = { ...base(), w, h: 38, r: 38, lines: 0, noise: 0, buds: pair(w), title: "Game mode", sub: "", tail: "on", game: 1, sound: [on ? "game-on" : "game-off"], hold: 2500 }, hot = { r: 5, cut: 21, dark: 1, ink: [.012, .03, .04], buds: close };
+    const on = state.switches[state.game ?? 40], w = (on ? 194 : 208) + (state.words?.[6] ? 30 : 0), both = state.over ? whole(w) : pair(w), close = state.over ? both : [0, 1].map(i => { const b = stand(i, w - 56, 0, 24), s = i ? -1 : 1; b.r = [-6, 52 * s, 10 * s]; return b; });
+    const cold = { ...base(), w, h: 38, r: 38, lines: 0, noise: 0, buds: both, title: word(6, "Game mode"), sub: "", tail: "on", game: 1, sound: [on ? "game-on" : "game-off"], hold: 2500 }, hot = { r: 5, cut: 21, dark: 1, ink: [.012, .03, .04], buds: close };
     return on ? { ...cold, wait: 330, lit: 1, beats: [[130, o => Object.assign(o, hot, { lines: .5, race: 1 })], [290, o => { o.lights = 1; }], [600, o => { o.flash = 1; }], [760, o => { o.flash = 0; }], [1300, o => { o.race = .3; }]] }
-      : { ...cold, ...hot, lines: .5, race: .3, lights: 1, lit: 1, beats: [[260, o => { o.lights = 0; o.race = 0; $("em").textContent = "off"; $("#words").classList.add("dim"); }], [620, o => { Object.assign(o, { r: 38, cut: 0, dark: 0, lines: 0, ink: cold.ink, buds: pair(w) }); }], [800, () => $("#words").classList.remove("lit", "dim")]] };
+      : { ...cold, ...hot, lines: .5, race: .3, lights: 1, lit: 1, beats: [[260, o => { o.lights = 0; o.race = 0; $("em").textContent = "off"; $("#words").classList.add("dim"); }], [620, o => { Object.assign(o, { r: 38, cut: 0, dark: 0, lines: 0, ink: cold.ink, buds: both }); }], [800, () => $("#words").classList.remove("lit", "dim")]] };
   },
-  space() { const on = state.switches[27]; return { ...base(), w: 204, title: on ? "3D audio on" : "3D audio off", sub: on ? "Sound from all around" : "Back to plain stereo", noise: .2, rings: on ? 0 : 1, buds: pair(204), sound: [on ? "space-on" : "space-off"], hold: 2600, beats: [[300, o => { o.rings = on ? 1 : 0; if (on) stage.S.turn.x[0] = -360; }]] }; },
-  bass() { const on = state.switches[29], up = [0, .4, .95, 1.4, 1.6, 1.4, .95, .4, .1, 0]; return { ...base(), w: 190, h: 48, r: 48, lift: 11, title: on ? "BassWave on" : "BassWave off", sub: on ? state.bass == null ? "More of the low end" : `Level ${state.bass > 0 ? "+" : state.bass < 0 ? "−" : ""}${Math.abs(state.bass)}` : "Bass as recorded", noise: .1, lines: .45, trace: on ? 0 : 1, bend: on ? FLAT : up, buds: pair(190), sound: [on ? "bass-on" : "bass-off"], hold: 2400,
-    beats: on ? [[260, o => { o.trace = 1; }], ...[480, 760, 1040, 1320, 1600].map((ms, k) => [ms, o => { const a = [1, -.75, .5, -.25, 0][k]; o.bend = up.map(v => v * a); o.zoom = 1.02 + .13 * Math.max(a, 0); o.h = o.r = 48 + 7 * Math.max(a, 0); }])] : [[420, o => { o.bend = FLAT; }]] }; },
+  space() { const on = state.switches[27]; return { ...base(), w: 204, title: `${word(27, "3D audio")} ${on ? "on" : "off"}`, sub: on ? { Concert: "Like a concert", Cinema: "Like a cinema", "Head tracking": "It follows your head" }[state.space] ?? "Sound from all around" : "Back to plain stereo", noise: .2, rings: on ? 0 : 1, buds: pair(204), sound: [on ? "space-on" : "space-off"], hold: 2600, beats: [[300, o => { o.rings = on ? 1 : 0; if (on) stage.S.turn.x[0] = -360; }]] }; },
+  bass() { const on = state.switches[29], up = [0, .4, .95, 1.4, 1.6, 1.4, .95, .4, .1, 0]; return { ...base(), w: 190, h: 48, r: 48, lift: 11, title: `${word(29, "BassWave")} ${on ? "on" : "off"}`, sub: on ? state.bass == null ? "More of the low end" : `Level ${state.nt ? "" : state.bass > 0 ? "+" : state.bass < 0 ? "−" : ""}${Math.abs(state.bass)}` : "Bass as recorded", noise: .1, lines: .45, trace: on ? 0 : 1, bend: on ? FLAT : up, buds: pair(190), sound: [on ? "bass-on" : "bass-off"], hold: 2400,
+    beats: on ? [[260, o => { o.trace = 1; }], ...[480, 760, 1040, 1320, 1600].map((ms, k) => [ms, o => { const a = [1, -.75, .5, -.25, 0][k]; o.bend = up.map(v => v * a); o.zoom = (state.over ? .68 : 1.02) + .13 * Math.max(a, 0); o.h = o.r = 48 + 7 * Math.max(a, 0); }])] : [[420, o => { o.bend = FLAT; }]] }; },
 };
 
 /** The scene for a moment. Headphones have the left end of the card to themselves, and their one number is on the right. */
 const scene = m => {
   const o = SCENES[m.kind](m); if (!state.over || o.mini) return o;
+  if (o.game) return { ...o, zoom: .68 };                        // its words stay in the middle, over the lights
   const w = Math.min(304, Math.max(158, (Math.max(wide(o.title, 600) * 15, wide(o.sub, 400) * 12) / 13 + 118 + (o.a ? 124 : 62)) / 2));
   return { ...o, w, side: 0, pad: 118, a: "", z: o.a, zoom: .68, buds: whole(w, o.drained || m.kind === "low") };
 };
@@ -319,7 +321,7 @@ function play(m) {
   timers.forEach(clearTimeout); timers = []; clearTimeout(closing);
   const o = scene(m), fresh = !up, was = now; Object.assign(o, { asked: m, kind: m.kind, sideOf: m.side, fresh });
   if (m.app != null && !o.ask && m.kind !== "kept") {                                           // an app rule did it, perhaps several things at once
-    const also = (m.also ?? []).map(a => ({ noise: SCENES.noise().full, space: "3D audio", bass: "BassWave" })[a] ?? a);
+    const also = (m.also ?? []).map(a => ({ noise: SCENES.noise().full, space: word(27, "3D audio"), bass: word(29, "BassWave") })[a] ?? a);
     if (o.mini) Object.assign(o, { sub: m.app ? `For ${m.app}` : "Back to", title: [o.full ?? o.title, ...also].join(" + ") });
     else {
       const why = m.app ? `For ${m.app}` : "Back to your settings", all = why + (!m.app || !also.length ? "" : also.length > 1 ? `, with ${also.length} more changes` : `, with ${also[0]}`);

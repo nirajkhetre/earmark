@@ -87,6 +87,7 @@ body[data-view=sound]:not(.away) #wave{opacity:1;transition:opacity .8s .25s}
 #name:hover,#name:focus{box-shadow:0 2px 0 var(--line)}
 .mix{position:absolute;right:56px;bottom:122px;display:flex;gap:44px;align-items:center}
 .mix label,.mix .lab{display:flex;align-items:center;gap:14px}
+.mix select{width:auto;background:var(--fill);border-radius:20px;gap:10px}
 .tools{position:absolute;right:56px;top:36px;display:flex;gap:8px}
 .quiet{height:36px;padding:0 16px;border-radius:18px;background:var(--fill);transition:background .2s,color .2s,transform .2s var(--go)}
 .quiet:hover{background:#14171a1c}
@@ -213,7 +214,8 @@ body.away nav{opacity:.35;pointer-events:none}
   <div id="draw"></div>
   <div class="mix" style="--n:2">
     <div class="lab" id="wave_"><span>BassWave</span><input type="range" id="bass" min="-5" max="5" aria-label="BassWave level"><output></output><input type="checkbox" role="switch" class="sw" data-sw="29" aria-label="BassWave"></div>
-    <label>3D audio<input type="checkbox" role="switch" class="sw" data-sw="27"></label>
+    <label><span>3D audio</span><input type="checkbox" role="switch" class="sw" data-sw="27"></label>
+    <div class="lab" id="space_"><span>Spatial audio</span><select id="space" aria-label="Spatial audio"></select></div>
     <label id="shoot_">Shooter sound<input type="checkbox" role="switch" class="sw" id="shooter"></label>
   </div>
   <div class="dock" style="--n:3"><div class="seg" id="presets" role="radiogroup" aria-label="Equalizer"></div></div>
@@ -258,10 +260,11 @@ const send = m => host ? host.postMessage(typeof m === "string" ? m : JSON.strin
 let S = { connected: false }, rules = [], apps = [], taps = [], programs = null, view = "noise", side = 0, act = 2, finish = "gray", stage = null;
 
 /* What these buds can do, as the app found out. Everything they can't stays out of sight. */
-const bands = () => S.bands ?? [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], flat = () => Array(bands().length).fill(0);
-const nick = n => (n ?? "").replace(/^(OnePlus|OPPO|realme) (?!Buds$)/i, ""), maker = () => /^OPPO/i.test(S.name) ? "OPPO" : /^(realme|DIZO)/i.test(S.name) ? "realme" : "OnePlus";
+const bands = () => S.custom?.find(c => c.id === S.eq)?.at ?? S.bands ?? [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], flat = () => Array(bands().length).fill(0);
+const nick = n => (n ?? "").replace(/^(OnePlus|OPPO|realme|Nothing|CMF) (?!(Buds|Ear)$)/i, ""), maker = () => /^OPPO/i.test(S.name) ? "OPPO" : /^(realme|DIZO)/i.test(S.name) ? "realme" : "OnePlus";
 const quiets = () => (S.modes ?? []).filter(m => ["low", "mid", "max", "smart"].includes(m));
-const title = m => m === "max" && quiets().length < 2 ? "Noise cancelling" : NOISE[m][0];
+const word = (k, or) => S.words?.[k] ?? or;                    // what their own app calls it, where that differs
+const title = m => m === "max" && quiets().length < 2 ? "Noise cancelling" : word(m, NOISE[m][0]);
 const many = n => ["no", "one", "two", "three"][n] ?? n;
 
 /** Sets text and lets it rise into place, but only when it really changed. */
@@ -290,7 +293,7 @@ function pose() {
   const e = S.ears, away = !S.connected, level = S.noise === "smart" ? S.smartLevel ?? "mid" : S.noise ?? "off";
   const o = { zoom: 1, tools: [{ seen: 0, lit: 0 }, { seen: 0, lit: 0 }], stream: 0, eye: [0, 6, 172], look: [0, 0, 0], floor: -36, float: calmly ? 0 : 1, lines: 0, noise: 0, hush: 0, calm: [0, .1], ink: [.16, .24, .30], paper: [.845, .855, .865], led: away ? [0, 0, 0] : light(), ears: [{ up: 0 }, { up: 0 }], charge: [0, 1, 2].map(() => ({ juice: 0 })) };
   const free = (i, p, r) => ({ out: 1, seen: 1, p, r }), whole = (p, r) => [free(0, p, r), free(1, p, r)];
-  if (S.over) Object.assign(o, { buds: whole(view === "buds" && !away ? [27, 1, 0] : [0, 3, 0], view === "buds" && !away ? [7, -34, 0] : [5, away ? 26 : -30, 0]), case: { p: [0, -104, -30], r: [14, 0, 0], lid: 0, size: 1, seen: 0 }, eye: [0, 6, away ? 196 : 186], floor: -34, lines: away || view !== "noise" ? 0 : 1, noise: (NOISE[S.noise] ?? NOISE.off)[2], hush: (NOISE[S.noise] ?? NOISE.off)[3], charge: [1, 1, 3].map(k => { const x = e?.[k]; return away || x.level == null || k === 3 ? { juice: 0, level: 0 } : { level: x.level / 100, juice: 1, flow: x.charging, tint: x.level <= LOW ? EMBER : SEA } }), ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) });
+  if (S.over && (away || view !== "devices")) Object.assign(o, { buds: whole(...away ? [[0, 3, 0], [5, 26, 0]] : { noise: [[0, 3, 0], [5, -30, 0]], sound: [[-52, -13, -52], [5, -46, 0]], touch: [[14, 1, 0], [5, 40, 0]] }[view] ?? [[27, 1, 0], [7, -34, 0]]), case: { p: [0, -104, -30], r: [14, 0, 0], lid: 0, size: 1, seen: 0 }, eye: [0, 6, away ? 196 : 186], floor: -34, lines: away || view !== "noise" ? 0 : 1, noise: (NOISE[S.noise] ?? NOISE.off)[2], hush: (NOISE[S.noise] ?? NOISE.off)[3], charge: [1, 1, 3].map(k => { const x = e?.[k]; return away || x.level == null || k === 3 || !["noise", "buds"].includes(view) ? { juice: 0, level: 0 } : { level: x.level / 100, juice: 1, flow: x.charging, tint: x.level <= LOW ? EMBER : SEA } }), ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) });
   else if (away) {
     Object.assign(o, { buds: [SEAT, SEAT], case: { p: [0, 14, 0], r: [10, -22, 0], size: .8, lid: 0, seen: 1 }, eye: [0, 8, 200], floor: -9, charge: [0, 1, 2].map(() => ({ juice: 0, level: 0 })) });
   } else if (view === "noise") {
@@ -315,12 +318,12 @@ function pose() {
     Object.assign(o, { buds: b, case: { p: [0, -90, -30], seen: 1 }, glow: [.08, .52, .72], floor: -40 });
   } else if (view === "devices") {
     const [pc, other] = gear(), on = S.on, stand = (h, at) => ({ ...at, seen: !h ? 0 : h.connected ? 1 : .32, lit: on && on.id === h?.id ? (on.playing ? 1 : .55) : h?.connected ? .10 : 0 });
-    Object.assign(o, { eye: [0, 14, 262], look: [0, 1, 0], floor: -25, zoom: .84, buds: [free(0, [-10, 7, 8], [4, 26, -4]), free(1, [10, 7, 8], [4, -26, 4])], case: { p: [0, -90, -30], seen: 0 }, calm: [0, .1], glow: [.10, .62, .80], ink: [.05, .42, .52],
+    Object.assign(o, { eye: [0, 14, 262], look: [0, 1, 0], floor: -25, zoom: .84, buds: S.over ? whole([0, 4, 0], [5, -28, 0]) : [free(0, [-10, 7, 8], [4, 26, -4]), free(1, [10, 7, 8], [4, -26, 4])], case: { p: [0, -90, -30], seen: 0 }, calm: [0, .1], glow: [.10, .62, .80], ink: [.05, .42, .52],
       tools: [stand(pc, { p: [-59, 0, -4], r: [13, 27, 0] }), stand(other, { p: [56, 0, 0], r: [7, -27, 0] })], stream: on ? 1 : 0, beat: on?.playing ? 1 : .15, ...(on && { from: on.thisPc ? 0 : 1 }) });
   } else if (view === "apps") Object.assign(o, { buds: [free(0, [25, 10, -6], [6, 58, 30]), free(1, [38, -5, 0], [4, -40, -20])], case: { p: [0, -90, -30], seen: 1 } });
   else Object.assign(o, { buds: [e[1].out ? free(0, [16, 15, 12], [8, 26, 26]) : SEAT, e[2].out ? free(1, [37, 13, 4], [6, -38, -16]) : SEAT], case: { p: [27, -7, -12], r: [20, -24, 4], lid: .95, size: .8, seen: 1 }, floor: -32, ...(ringing && { lines: .65, noise: 1.5, ink: [.05, .42, .52] }) }); // the set rings with them
   stage.place(o);
-  stage.gesture(side, !away && view === "touch" ? { 1: 1, 2: 2, 3: 3, 4: "hold", 5: "slide" }[act] : null);
+  stage.gesture(side, !away && view === "touch" ? { 1: 1, 2: 2, 3: 3, 4: "hold", 5: "slide", 7: "hold" }[act] : null);
 }
 
 /* In-ear detection, acted out: an ear surfaces, the bud goes in, and the quiet spreads from there. Taking it out lets the room back in. */
@@ -362,6 +365,7 @@ const showNoise = () => {
   swap($("#mode"), !now.length ? (S.modes.length ? title(S.modes.includes(S.noise) ? S.noise : "off") : S.any && NOISE[S.noise] && S.noise !== "off" ? title(S.noise) : "Connected") : worn.length ? who(worn) + " in" : who(now) + " out");
   swap($("#modeNote"), now.length && !worn.length && S.switches[4] ? "Auto-pause stops your music." : S.noise === "smart" && NOISE[S.smartLevel] ? `Follows the noise around you. Now on ${NOISE[S.smartLevel][0].toLowerCase()}.` : S.modes.length ? n[1] : S.any && S.noise ? S.noise === "off" ? "Noise control is off." : `You change it on the ${S.over ? "headphones" : "buds"} themselves.` : S.any && [1, 2, 3].every(k => S.ears[k].level == null) ? "They keep their battery level to themselves." : S.neck || (S.any && S.ears[1].out && S.ears[2].out) ? "" : [1, 2].every(k => S.ears[k].out) ? "Both buds are out." : S.ears[1].out ? "The left bud is out." : S.ears[2].out ? "The right bud is out." : "Both buds are in the case.");
   const dial = $("#dial"), levels = dial.querySelector(".levels"); dial.hidden = !S.modes.length;
+  levels.querySelectorAll("button").forEach(b => b.textContent = title(b.dataset.noise));
   $$("#dial [data-noise]").forEach(b => b.hidden = !S.modes.includes(b.dataset.noise) || (one && b.dataset.noise === "max"));
   const full = [...levels.querySelectorAll("button")].reduce((w, b) => w + b.offsetWidth, 0), a = $("#anc");
   if (!a.dataset.w && a.offsetWidth) { a.dataset.w = a.offsetWidth; a.style.width = a.offsetWidth + "px" }
@@ -385,7 +389,8 @@ const X = i => x0 + i * dx, Y = g => y0 - g * UNIT;
 const measure = () => {
   W = innerWidth; H = innerHeight; x0 = W * .405; dx = (W - 84 - x0) / (bands().length - 1); y0 = H * .43; UNIT = H * .029;
   wave.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  wave.innerHTML = bands().map((f, i) => `<line class="tick" x1="${X(i)}" x2="${X(i)}" y1="${Y(6)}" y2="${Y(-6)}"/><text x="${X(i)}" y="${Y(-6) + 26}">${f < 1000 ? f : f / 1000 + "k"}</text>`).join("")
+  wave.dataset.b = bands().join();
+  wave.innerHTML = bands().map((f, i) => `<line class="tick" x1="${X(i)}" x2="${X(i)}" y1="${Y(6)}" y2="${Y(-6)}"/><text x="${X(i)}" y="${Y(-6) + 26}">${bands().length === 3 ? ["Bass", "Mid", "Treble"][i] : f < 1000 ? f : f / 1000 + "k"}</text>`).join("")
     + Array(RIBS).fill("<path/>").join("") + `<path id="line"/>` + bands().map((f, i) => `<circle class="dot" r="5.5" cx="${X(i)}" tabindex="-1" role="slider" aria-label="${f} hertz" aria-valuemin="-6" aria-valuemax="6" data-i="${i}"/>`).join("") + `<text class="now"/>`;
   Object.assign($("#draw").style, { left: x0 - 24 + "px", top: Y(7) - 60 + "px", width: W - 84 - x0 + 48 + "px", height: UNIT * 14 + "px" });
 };
@@ -416,6 +421,7 @@ function ribbon(a, t) {
 }
 const mine = () => (S.custom || []).find(c => c.id === S.eq);
 const freeName = () => { const used = new Set(S.custom.map(c => c.name)); let n = 1; while (used.has("My curve " + n)) n++; return "My curve " + n };
+const own = () => S.nt ? `Pick ${S.custom.map(c => c.name).join(" or ")} to shape your own.` : "Pick one of your own curves to change it.";
 const saveCurve = gains => { const c = mine(); send({ op: "curve", preset: { id: c?.id ?? 0, name: c?.name ?? freeName(), gains } }) };
 const at_ = e => [clamp(Math.round((e.clientX - x0) / dx), 0, bands().length - 1), clamp(Math.round((y0 - e.clientY) / UNIT), -6, 6)];
 const stroke = (i, g) => {
@@ -429,7 +435,7 @@ const stroke = (i, g) => {
 };
 $("#draw").onpointerdown = e => {
   if (!S.room) return;
-  if (!mine() && S.custom.length >= S.room) return say(`The buds hold ${many(S.room)} curves. Pick one to change, or delete one.`);
+  if (!mine() && S.custom.length >= S.room) return say(S.nt ? own() : `The buds hold ${many(S.room)} curves. Pick one to change, or delete one.`);
   const [i, g] = at_(e); drawing = { v: mine() ? [...mine().gains] : flat(), last: [i, g] };
   $("#draw").setPointerCapture(e.pointerId); stroke(i, g);
 };
@@ -443,10 +449,10 @@ wave.onkeydown = e => {
 $("#presets").onclick = e => { const b = e.target.closest("button"); if (b) b.dataset.id ? send({ op: "eq", id: +b.dataset.id }) : send({ op: "curve", preset: { id: 0, name: freeName(), gains: flat() } }) };
 $("#presets").onwheel = e => { e.currentTarget.scrollLeft += e.deltaY };
 const fillRange = r => r.style.setProperty("--p", (r.value - r.min) / (r.max - r.min) * 100 + "%");
-const signed = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+const signed = v => (S.bassRange?.[0] > 0 ? "" : v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
 const showSound = () => {
   const c = mine(), all = [...S.sounds, ...S.custom], full = S.custom.length >= S.room;
-  if (wave.querySelectorAll(".dot").length !== bands().length) measure();
+  if (wave.dataset.b !== bands().join()) measure();
   const html = all.map(p => `<button role="radio" data-id="${p.id}">${esc(p.name)}</button>`).join("") + (full ? "" : `<button>New curve</button>`);
   const box = $("#presets"); if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = `<i class="thumb"></i>` + html }
   check($$("#presets [data-id]"), b => +b.dataset.id === S.eq); const lit = box.querySelector("[aria-checked=true]"); slide(box, lit);
@@ -454,16 +460,18 @@ const showSound = () => {
   if (!drawing) { wave.classList.toggle("fixed", !c); aim = c?.gains.length === bands().length ? c.gains : flat() }
   wave.querySelectorAll(".dot").forEach((d, i) => { d.tabIndex = view === "sound" ? 0 : -1; d.setAttribute("aria-valuenow", aim[i]) });
   if (document.activeElement?.id !== "name") {
-    const words = c ? `<input id="name" value="${esc(c.name)}" maxlength="20" aria-label="Curve name" spellcheck="false"><p>Drag across the bands to shape it. You hear it as you draw.</p>`
-      : `<h1><span class="swap">${esc(S.sounds.find(p => p.id === S.eq)?.name ?? "Equalizer")}</span></h1><p>${S.sounds.some(p => p.id === S.eq) ? `Tuned by ${maker()}. ` : ""}${!S.room ? "" : !full ? "Draw across the bands to start a curve of your own." : "Pick one of your own curves to change it."}</p>`;
+    const words = c && S.nt ? `<h1><span class="swap">${esc(c.name)}</span></h1><p>Drag across the bands to shape it. You hear it as you draw.</p>` : c ? `<input id="name" value="${esc(c.name)}" maxlength="20" aria-label="Curve name" spellcheck="false"><p>Drag across the bands to shape it. You hear it as you draw.</p>`
+      : `<h1><span class="swap">${esc(S.sounds.find(p => p.id === S.eq)?.name ?? "Equalizer")}</span></h1><p>${S.sounds.some(p => p.id === S.eq) ? S.nt ? "One of the Nothing X sounds. " : `Tuned by ${maker()}. ` : ""}${!S.room ? "" : !full ? "Draw across the bands to start a curve of your own." : own()}</p>`;
     const w = $("#eqWords"); if (w.dataset.h !== words) {
       w.dataset.h = words; w.innerHTML = words;
       const n = $("#name"); if (n) { n.onchange = () => { const name = n.value.trim(), was = mine(); n.blur(); if (name && was && name !== was.name) send({ op: "curve", preset: { ...was, name } }) }; n.onkeydown = e => { if (e.key === "Enter") n.blur() } }
     }
-    const tools = c ? `<button class="quiet" id="ab">Hold to compare</button><button class="quiet" id="drop">Delete</button>` : "";
+    const tools = !c || S.nt && S.sounds[0]?.name !== "Balanced" ? "" : `<button class="quiet" id="ab">Hold to compare</button>` + (S.nt ? "" : `<button class="quiet" id="drop">Delete</button>`);
     const t = $("#eqTools"); if (t.dataset.h !== tools) { t.dataset.h = tools; t.innerHTML = tools }
   }
-  const r = $("#bass"); if (!r.matches(":active")) r.value = S.bass ?? 0; fillRange(r); r.nextElementSibling.textContent = signed(+r.value);
+  const r = $("#bass"); [r.min, r.max] = S.bassRange ?? [-5, 5]; if (!r.matches(":active")) r.value = S.bass ?? 0; fillRange(r); r.nextElementSibling.textContent = signed(+r.value);
+  $("#wave_ span").textContent = word(29, "BassWave"); r.setAttribute("aria-label", word(29, "BassWave") + " level");
+  const deep = $("#space"), kinds = S.spaces ?? [], list = kinds.map(k => opt(k, k, k === S.space)).join(""); $("#space_").hidden = kinds.length < 3; if (deep.dataset.h !== list) { deep.dataset.h = list; deep.innerHTML = list } deep.value = S.space ?? "";
   $("#shooter").checked = S.gameSound === 3; $("#shoot_").hidden = S.gameSound == null; $("#wave_").hidden = !(29 in S.switches); r.hidden = r.nextElementSibling.hidden = S.bass == null;
 };
 let held = null; // Hold to compare with Balanced; letting go anywhere brings your curve back.
@@ -472,14 +480,15 @@ $("#eqTools").onclick = e => { if (e.target.id === "drop") send({ op: "forget", 
 addEventListener("pointerup", () => { if (held != null) { const id = held; held = null; $("#ab")?.classList.remove("held"); send({ op: "eq", id }) } });
 $("#bass").oninput = e => { fillRange(e.target); e.target.nextElementSibling.textContent = signed(+e.target.value) };
 $("#bass").onchange = e => send({ op: "bass", level: +e.target.value });
+$("#space").onchange = e => send({ op: "space", name: e.target.value });
 $("#shooter").onchange = e => send({ op: "gameSound", kind: e.target.checked ? 3 : 0 });
 document.addEventListener("change", e => { const id = e.target.dataset?.sw; if (id) send({ op: "switch", id: +id, on: e.target.checked }) });
 
 /* ---------- touch: the bud acts out the gesture you are looking at ---------- */
-const FN = { 0: "Nothing", 1: "Play or pause", 3: "Voice assistant", 5: "Previous track", 6: "Next track", 7: "Volume", 8: "Noise mode", 9: "Favourite", 10: "Skip tracks", 11: "Volume up", 12: "Volume down", 13: "Switch device", 17: "Game mode" };
-const fn = f => (S.touches.flat().includes(4) && { 4: "Previous track", 5: "Next track" }[f]) || (FN[f] ?? "Other"); // the first OnePlus buds count differently
+const FN = { 0: "Nothing", 1: "Play or pause", 3: "Voice assistant", 5: "Previous track", 6: "Next track", 7: "Volume", 8: "Noise mode", 9: "Favourite", 10: "Skip tracks", 11: "Volume up", 12: "Volume down", 13: "Switch device", 14: "Spatial audio", 15: "Mute the mic", 16: "Next sound", 17: "Game mode", 18: "Bass", 19: "Treble" };
+const fn = f => (S.touches.flat().includes(4) && { 4: "Previous track", 5: "Next track" }[f]) || (f === 17 && word(6)) || (FN[f] ?? "Other"); // the first OnePlus buds count differently
 const ACTS = ["Tap", "Double tap", "Triple tap", "Hold", "Slide", "Long hold"];
-const acts = () => ACTS.map((n, i) => [i + 1, n, S.touches[i] ?? []]).filter(a => a[2].length || S.gestures.some(g => g.act === a[0] && g.button !== 6));
+const acts = () => (S.acts ?? ACTS).map((n, i) => [i + 1, n, S.touches[i] ?? []]).filter(a => a[2].length || S.gestures.some(g => g.act === a[0] && g.button !== 6));
 const ON_PC = { mic: "Mute the mic", shot: "Screenshot", lock: "Lock the PC", app: "Open an app", keys: "Press keys" };
 let draft = null; // a PC action that still needs its app or its keys
 const showTouch = () => {
@@ -488,9 +497,10 @@ const showTouch = () => {
   if (!all.some(a => a[0] === act)) act = all[0][0];
   const dev = side + 1, of = a => S.gestures.find(g => g.dev === dev && g.act === a && g.button !== 6);
   check($$("#side [data-side]"), b => +b.dataset.side === side); slide($("#side"), $(`#side [data-side="${side}"]`));
-  swap($("#actName"), ACTS[act - 1]);
-  swap($("#actNote"), S.neck ? "On the neckband." : side ? "On the right bud." : "On the left bud.");
+  swap($("#actName"), (S.acts ?? ACTS)[act - 1]);
+  swap($("#actNote"), S.over ? "On the headphones." : S.neck ? "On the neckband." : side ? "On the right bud." : "On the left bud.");
   const list = $("#gestures");
+  const steps = g => g?.cycle || S.cycle;                        // some keep the modes for each hold by itself
   if (list.dataset.n !== all.join()) list.dataset.n = all.join(), list.innerHTML = all.map(([a, n]) => `<div class="act" data-act="${a}"><button class="row"><b>${n}</b><span class="val"></span></button><div class="more"><div><div class="in" role="radiogroup" aria-label="${n}"></div></div></div></div>`).join("");
   for (const [a, , fns] of all) {
     const box = $(`.act[data-act="${a}"]`), g = of(a), on = a === act, tap = taps.find(t => t.dev === dev && t.act === a), pc = on && draft || tap?.do;
@@ -500,7 +510,7 @@ const showTouch = () => {
       + (S.taps && a < 5 ? `<span class="hint">On this PC</span>` + Object.entries(ON_PC).map(([k, n]) => `<button class="pill" role="radio" data-do="${k}">${n}</button>`).join("")
         + (pc === "app" ? `<select data-app aria-label="App to open"><option value="">${programs ? "Choose an app" : "Looking for your apps…"}</option>${(programs ?? []).map(([id, n]) => opt(id, n, tap?.do === "app" && tap.arg === id)).join("")}</select>` : pc === "keys" ? `<button class="pill wait" data-keys>${draft === "keys" ? "Press the keys now" : esc(tap.name)}</button>` : "") : "") : "";
     const in_ = box.querySelector(".in"); if (in_.dataset.h !== html) { in_.dataset.h = html; in_.innerHTML = html }
-    check([...in_.querySelectorAll("[data-fn]")], b => !pc && +b.dataset.fn === g.fn); check([...in_.querySelectorAll("[data-do]")], b => b.dataset.do === pc); check([...in_.querySelectorAll("[data-bit]")], b => !!(S.cycle & b.dataset.bit));
+    check([...in_.querySelectorAll("[data-fn]")], b => !pc && +b.dataset.fn === g.fn); check([...in_.querySelectorAll("[data-do]")], b => b.dataset.do === pc); check([...in_.querySelectorAll("[data-bit]")], b => !!(steps(g) & b.dataset.bit));
   }
 };
 $("#gestures").onclick = e => {
@@ -509,7 +519,7 @@ $("#gestures").onclick = e => {
   else if (p?.dataset.do === "app" || p?.dataset.do === "keys") { draft = p.dataset.do; if (draft === "app" && !programs) send({ op: "programs" }); show() }
   else if (p?.dataset.do) setTap({ do: p.dataset.do });
   else if (p && "keys" in p.dataset) { draft = "keys"; show() }
-  else if (p) send({ op: "cycle", mask: S.cycle ^ +p.dataset.bit });
+  else if (p) send({ op: "cycle", dev: side + 1, act, mask: [...p.parentNode.querySelectorAll("[data-bit][aria-checked=true]")].reduce((m, b) => m ^ b.dataset.bit, +p.dataset.bit) });
   else if (box && !e.target.closest(".more")) { act = +box.dataset.act; draft = null; show(); if (taps.some(t => t.do === "app") && !programs) send({ op: "programs" }) }
 };
 const setTap = tap => { draft = null; send({ op: "tap", dev: side + 1, act, tap: { dev: side + 1, act, ...tap } }) };
@@ -531,8 +541,8 @@ let chosen = null, wait = null;
 const gear = () => { const all = S.hosts ?? [], rest = all.filter(h => !h.thisPc); return [all.find(h => h.thisPc), rest.find(h => h.id === chosen) ?? rest.find(h => h.connected) ?? rest[0], rest]; };
 const showDevices = () => {
   const [pc, other, rest] = gear(), on = S.on, first = S.hosts.find(h => h.id === S.prefer);
-  swap($("#where"), on ? "On " + (on.thisPc ? "this PC" : on.name) : "Nothing playing");
-  swap($("#whereNote"), S.switches[17] === false ? "Turn on two devices, and the buds stay connected to both." : first ? `${first.thisPc ? "This PC" : first.name} goes first.` : "The sound goes to whichever one plays. A call comes through by itself.");
+  swap($("#where"), on ? "On " + (on.thisPc ? "this PC" : on.name) : !S.nt ? "Nothing playing" : S.hosts.filter(h => h.connected).length > 1 ? "On two devices" : "On one device"); // Nothing's don't say which one has the sound
+  swap($("#whereNote"), S.switches[17] === false ? `Turn on two devices, and ${S.over ? "they" : "the buds"} stay connected to both.` : first ? `${first.thisPc ? "This PC" : first.name} goes first.` : "The sound goes to whichever one plays. A call comes through by itself.");
   [pc, other].forEach((h, i) => {
     const box = $("#gear" + i), live = !!on && on.id === h?.id, busy = wait && wait.id === h?.id && h.connected !== wait.on;
     const name = !h ? "" : i && rest.length > 1 ? `<select aria-label="Device">${rest.map(r => opt(r.id, r.name, r.id === h.id)).join("")}</select>` : `<b>${i ? esc(h.name) : "This PC"}</b>`;
@@ -556,7 +566,7 @@ $("#connect").onclick = () => send({ op: "connect" });
 /* ---------- app rules ---------- */
 const opt = (v, t, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(t)}</option>`;
 const drawRules = () => {
-  $("#rules").innerHTML = (rules.length ? `<div class="rule head"><span>App</span><span>Noise</span><span>Equalizer</span><span>Game mode</span></div>` : `<p class="row" style="color:var(--soft)">Nothing here yet. Open an app, then add it.</p>`) + rules.map((r, i) => `<div class="rule" data-i="${i}">
+  $("#rules").innerHTML = (rules.length ? `<div class="rule head"><span>App</span><span>Noise</span><span>Equalizer</span><span>${word(6, "Game mode")}</span></div>` : `<p class="row" style="color:var(--soft)">Nothing here yet. Open an app, then add it.</p>`) + rules.map((r, i) => `<div class="rule" data-i="${i}">
     <select data-k="app" aria-label="App">${[...new Set([r.app, ...apps])].map(a => opt(a, a, a === r.app)).join("")}</select>
     <select data-k="noise" aria-label="Noise">${opt("", "Leave it", !r.noise)}${[...new Set([...(S.modes ?? []), ...(r.noise ? [r.noise] : [])])].map(k => opt(k, title(k), k === r.noise)).join("")}</select>
     <select data-k="eq" aria-label="Equalizer">${opt("", "Leave it", !r.eq)}${[...new Set([...(S.sounds || []).map(p => p.name), ...(S.custom || []).map(c => c.name), ...(r.eq ? [r.eq] : [])])].map(n => opt(n, n, n === r.eq)).join("")}</select>
@@ -573,7 +583,7 @@ $("#add").onclick = () => {
 };
 
 /* ---------- the buds themselves ---------- */
-const SETS = [[4, "Auto-pause", "Music stops when you take a bud out"], [40, "Game mode", "The buds' own setting for games"], [6, "Low latency", "Less delay between picture and sound"], [17, "Two devices", "Stay connected to this PC and your phone at once"], [55, "Swift Pair", "Windows offers to connect when the case opens nearby"]];
+const SETS = [[4, "Auto-pause", "Music stops when you take a bud out"], [145, "Personalised ANC", "Fitted to your ears by the test in Nothing X"], [40, "Game mode", "The buds' own setting for games"], [6, "Low latency", "Less delay between picture and sound"], [17, "Two devices", "Stay connected to this PC and your phone at once"], [55, "Swift Pair", "Windows offers to connect when the case opens nearby"]];
 $("#sets").innerHTML = SETS.map(([id, n, t]) => `<label class="row"><span><b style="font-weight:400">${n}</b><small>${t}</small></span><input type="checkbox" role="switch" class="sw" data-sw="${id}"></label>`).join("")
   + `<label class="row" id="talk_"><span>Someone's talking<small>Transparency while a person near this PC speaks. It listens with the PC's own microphone and keeps nothing</small></span><input type="checkbox" role="switch" class="sw" id="talk"></label>`
   + `<div class="row"><span>Pop-ups<small>At the top of the screen while earmark is out of sight</small></span><select id="popups" aria-label="Pop-ups" style="width:140px;flex:none">${[["loud", "With sound"], ["silent", "Silent"], ["off", "Off"]].map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>`
@@ -592,7 +602,10 @@ const showBuds = () => {
   $("#about").textContent = [S.codec && `Playing over ${S.codec}`, S.firmware && `${S.codec ? "f" : "F"}irmware ${S.firmware}`].filter(Boolean).join(", ").replace(/.$/, "$&.");
   $$("[data-sw]").forEach(b => { b.checked = !!S.switches[b.dataset.sw]; b.closest("label")?.toggleAttribute("hidden", !(b.dataset.sw in S.switches)) });
   $("#sets [data-sw='17']").closest("label").hidden ||= S.hosts.length > 0;                          // it has a tab of its own then
-  $("#sets [data-sw='6']").closest("label").querySelector("b").textContent = S.game === 6 ? "Game mode" : "Low latency"; // older buds have the one and call it the other
+  $("[data-sw='27']").closest("label").hidden ||= S.spaces?.length > 2;                                // more than on and off: a list instead
+  const label = (id, n, t) => { const l = $(`label:has([data-sw="${id}"])`); (l.querySelector("b") ?? l.querySelector("span")).textContent = n; if (t) l.querySelector("small").textContent = t };
+  label(27, word(27, "3D audio")); label(6, word(6, S.game === 6 ? "Game mode" : "Low latency"));          // older buds have the one and call it the other
+  label(4, word(4, "Auto-pause"), S.over ? "Music stops when you take them off" : "Music stops when you take a bud out");
   $("#talk_").hidden = !S.modes.includes("clear"); $("#prompt_").hidden = S.promptVolume == null; $("#ring_").hidden = !S.rings;
   $$("#finish button").forEach((b, i) => b.lastChild.textContent = (S.own ? ["Radiant Gray", "Raven Black"] : ["Light", "Dark"])[i]);
   $("#yours").textContent = S.over ? "Your headphones" : "Your buds"; $("#look_").hidden = !(S.any && S.neck); $("#look").value = S.over ? "1" : "";
@@ -630,7 +643,7 @@ const follow = (a, t) => {
 const reveal = () => { $("#stage").style.opacity = 1 };
 const got = m => {
   if (m.type === "state") { const was = S.connected, before = S.ears; S = m.state;
-    if (was && S.connected && view === "noise" && !calmly) for (const k of [1, 2]) if (S.ears[k].out && S.ears[k].worn !== before[k].worn) moment(k - 1, S.ears[k].worn);
+    if (was && S.connected && view === "noise" && !calmly && !S.neck) for (const k of [1, 2]) if (S.ears[k].out && S.ears[k].worn !== before[k].worn) moment(k - 1, S.ears[k].worn);
     if (held == null || !S.connected) show(); if (!was && S.connected) go(view); if (stage) dress(stage, S.own, S.over).catch(e => say("The 3D view couldn't change: " + e.message)).then(reveal) }
   if (m.type === "said") { ringing = false; wait = null; say(m.text); show() }
   if (m.type === "programs") { programs = m.programs; show() }
@@ -655,7 +668,8 @@ function demo(m) {
   if (m.op === "switch") fake.switches[m.id] = m.on;
   if (m.op === "eq") fake.eq = m.id;
   if (m.op === "bass") fake.bass = m.level;
-  if (m.op === "cycle") fake.cycle = m.mask;
+  if (m.op === "cycle") { fake.cycle = m.mask; const g = fake.gestures.find(g => g.dev === m.dev && g.act === m.act); if (g.cycle) g.cycle = m.mask }
+  if (m.op === "space") { fake.space = m.name; fake.switches[27] = m.name !== "Off" }
   if (m.op === "gameSound") fake.gameSound = m.kind;
   if (m.op === "prompt") fake.promptVolume = m.level;
   if (m.op === "look") fake.over = m.over;

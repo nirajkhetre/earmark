@@ -6,8 +6,8 @@ public sealed record Tuning(int Id, string Name);
 /// <summary>A noise mode that a long hold can stop at, and its bit.</summary>
 public sealed record Stop(int Bit, string Name);
 
-/// <summary>What the buds can't say about themselves: how their family numbers things, and what HeyMelody or realme Link calls their sounds.</summary>
-/// <param name="Noise">The first letter is the layout of the noise modes. x: ten bands instead of six, 2: room for two own curves, t: its own codes for skipping, n: a neckband, s: answers under a number of its own, q: says it can ring but stays quiet.</param>
+/// <summary>What the buds can't say about themselves: how their family numbers things, and what HeyMelody, realme Link or Nothing X calls their sounds.</summary>
+/// <param name="Noise">The first letter is the layout of the noise modes. x: ten bands instead of six, 2: room for two own curves, t: its own codes for skipping, n: a neckband, s: answers under a number of its own, q: says it can ring but stays quiet. Only Nothing and CMF: h: headphones, p: pressed instead of tapped, l: sounds by kind of music, a: an advanced curve, b: a bass level, 3: in three steps, f, k or c: spatial audio that stays put, follows the head, or sounds like a concert or a cinema, e: only one sound effect at a time, o: the first ones, without a curve, 5 or 6: where their treble sits.</param>
 /// <param name="Touch">Per kind of touch, a bit for each thing it can be set to.</param>
 public sealed record Model(string Id, string Name, string Noise, string Eq, byte[] Switches, int[] Touch)
 {
@@ -15,7 +15,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
     public const string Own = "066814";
 
     // Known limit: everything below except the Nord Buds 4 Pro comes from protocol notes, not from buds in hand.
-    // id | name | noise and extras | sounds, @ the firmware they came with | switches | touches: tap, double, triple, hold, slide, long hold
+    // id | name | noise and extras | sounds, @ the firmware they came with | switches | touches: tap, double, triple, hold, slide, long hold, double and hold
     private const string Table = """
         060414 | OnePlus Buds | -t |  |  | 0 65
         068414 | OnePlus Buds | -t |  |  | 0 65
@@ -154,32 +154,71 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         E3009F | realme Buds Wireless Pro | -n |  |  |
         066012 | realme TechLife Buds | - | = | 11 06 1B | 0 245 2279
         067852 | realme TechLife Buds T500 Pro | R | = | 04 11 06 1B | 0 245 2279 2281
+        B181 | Nothing Ear (1) | Ho | N | 04 06 | 0 0 261 280
+        B155 | Nothing Ear (2) | Npa | N | 04 06 11 | 0 61 61 99 0 0 299
+        B157 | Nothing Ear (stick) | -pa5 | N | 04 06 | 0 61 61 19 0 0 219
+        B171 | Nothing Ear | Npab | N | 04 06 11 | 0 61 61 99 0 0 299
+        B162 | Nothing Ear (a) | Npb | N | 04 06 11 | 0 61 61 99 0 0 299
+        B174 | Nothing Ear (open) | -pa | N | 06 11 | 0 61 61 19 0 0 219
+        B173 | Nothing Ear (3) | Npabf | N | 04 06 11 | 0 61 261 299 0 0 299
+        B190 | Nothing Ear (3a) | Npaf | N | 04 06 11 | 0 61 261 299 0 0 299
+        B170 | Nothing Headphone (1) | Nhabke5 | N | 04 06 11 | 1C281 0 0 280 0 0 1C281
+        B192 | Nothing Headphone (1) Pro | Nha5 | N | 04 06 11 | 8281 0 0 280 0 0 8281
+        B186 | Nothing Headphone (a) | Nhabc35 | N | 06 11 | 18281 0 0 280 0 0 18281
+        B163 | CMF Buds Pro | M | N | 04 06 | 0 65 61 81 0 0 219
+        B168 | CMF Buds | Olb6 | D | 04 06 11 | 0 265 261 281 0 0 219
+        B172 | CMF Buds Pro 2 | Nlbf6 | D | 04 06 11 | 0 265 261 281 0 0 219
+        B185 | CMF Buds 2a | Olb6 | 7 Dirac,G | 06 11 | 0 265 261 281 0 0 219
+        B179 | CMF Buds 2 | Nlbf6 | D | 04 06 11 | 0 265 261 281 0 0 219
+        B184 | CMF Buds 2 Plus | Nlbf6 | G | 04 06 11 | 0 265 261 281 0 0 219
+        B193 | CMF Buds Neo | Nlbf | 8 Immersion Boost,G | 06 11 | 0 265 261 281 0 0 219
+        B189 | CMF Clip Pro | -plbf3 | G | 06 11 | 0 261 261 219 0 0 219
+        B175 | CMF Headphone Pro | Nhlbc5 | G | 06 11 | C281 0 0 80 60000 0 C281
+        B164 | CMF Neckband Pro | Nnpbf6 | N | 06 11 | 0 61 61 80
         """;
 
     private const string Realme = "0 Nature Balance,1 Bass Boost,2 Clear Vocals,3 Clear Bass"; // "=" in the table
+    private const string Plain = "0 Balanced,3 More Bass,2 More Treble,1 Voice", Genres = "3 Pop,1 Rock,2 Electronic,4 Enhance Vocals,5 Classical"; // "N" and "G"; "D" has Dirac before the genres
+    private static string Named(string sounds) => sounds switch { "=" => Realme, "N" => Plain, "D" => "0 Dirac OPTEO," + Genres, _ => sounds.EndsWith('G') ? sounds[..^1] + Genres : sounds };
 
-    public static readonly Model[] All = [.. Table.Split('\n').Select(l => l.Split('|', StringSplitOptions.TrimEntries)).Select(c => new Model(c[0], c[1], c[2], c[3] == "=" ? Realme : c[3], Convert.FromHexString(c[4].Replace(" ", "")),
+    public static readonly Model[] All = [.. Table.Split('\n').Select(l => l.Split('|', StringSplitOptions.TrimEntries)).Select(c => new Model(c[0], c[1], c[2], Named(c[3]), Convert.FromHexString(c[4].Replace(" ", "")),
         [.. c[5].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => Convert.ToInt32(x, 16))]))];
 
-    /// <summary>By the name first, because some buds report the id of a sister model. New OnePlus, OPPO and realme buds are taken for what the recent ones are; for anything else only the basics show.</summary>
+    /// <summary>Some Nothing and CMF buds leave the maker out of their Bluetooth name.</summary>
+    private static string Full(string called) => called.StartsWith("Ear (", StringComparison.OrdinalIgnoreCase) ? "Nothing " + called : called is "Buds Pro" or "Neckband Pro" ? "CMF " + called : called;
+
+    /// <summary>By the name first, because some buds report the id of a sister model. New buds of these makers are taken for what the recent ones are; for anything else only the basics show.</summary>
     public static Model Find(string? id, string called)
     {
+        called = Full(called);
         id = id?[..4] switch { "1001" => "060414", "1002" => "060814", "1081" => "068414", "1082" => "068814", _ => id }; // one id per colour
         var same = All.Where(m => m.Name.Equals(called, StringComparison.OrdinalIgnoreCase)).ToList();
         return same.Find(m => m.Id == id) ?? same.FirstOrDefault() ?? Array.Find(All, m => m.Id == id)
             ?? (called.StartsWith("realme", StringComparison.OrdinalIgnoreCase) ? new("", called, "Q", Realme, [0x11, 0x06], [0, 0x245, 0x2279, 0x2281])
+            : Spoken(called) ? new("", called, (called[0] is 'C' or 'c' ? "Nlbf" : "Npabf") + (called.Contains("Headphone") ? "h5" : called[0] is 'C' or 'c' ? "6" : ""), Named(called[0] is 'C' or 'c' ? "D" : "N"), [0x04, 0x06, 0x11], called.Contains("Headphone") ? [0x8281, 0, 0, 0x280, 0, 0, 0x8281] : [0, 0x61, 0x61, 0x99, 0, 0, 0x299])
             : Ours(called) ? new("", called, "A", "", [0x04, 0x11, 0x06, 0x1D], [0x204, 0x2265, 0x2261, 0x80, 0xE00]) : new("", called, "-", "", [0x06], []));
     }
 
     /// <summary>Buds this app can talk to, going by their name. Their makers' speakers and phones aren't.</summary>
-    public static bool Ours(string called) => new[] { "OnePlus ", "OPPO ", "realme ", "DIZO " }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase)) && !called.Contains("Speaker", StringComparison.OrdinalIgnoreCase);
+    public static bool Ours(string called) => (called != Full(called) || new[] { "OnePlus ", "OPPO ", "realme ", "DIZO ", "Nothing ", "CMF ", "(Ear (" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase))) && !called.Contains("Speaker", StringComparison.OrdinalIgnoreCase);
 
-    public bool Neck => Noise.Contains('n');
+    private static bool Spoken(string called) => called.StartsWith("Nothing ", StringComparison.OrdinalIgnoreCase) || called.StartsWith("CMF ", StringComparison.OrdinalIgnoreCase);
+    /// <summary>They speak the language of Nothing instead of OPPO's.</summary>
+    public bool Nt => Spoken(Name);
+    public bool Over => Noise.Contains('h');
+    public bool Neck => Noise.Contains('n') || Over;
     /// <summary>They feel being in an ear. The others say something constant, so it is never believed.</summary>
     public bool Wears => Switches.Contains((byte)0x04);
     /// <summary>The switch for game mode. Newer buds have a whole mode of that name, for the others it is low latency.</summary>
     public int Game => Switches.Contains((byte)0x28) ? 0x28 : 0x06;
-    public int[] Bands => Noise.Contains('x') ? Ten : Six;
+    public int[] Bands => Nt ? [140, 980, Treble] : Noise.Contains('x') ? Ten : Six;
+    public int Treble => Noise.Contains('6') ? 6900 : Noise.Contains('5') ? 3500 : 3400;
+    public string[] Spaces => !Nt ? [] : Noise.Contains('k') ? ["Off", "Fixed", "Head tracking"] : Noise.Contains('c') ? ["Off", "Concert", "Cinema"] : Noise.Contains('f') ? ["Off", "Fixed"] : [];
+
+    /// <summary>Nothing X's own words for what HeyMelody calls something else.</summary>
+    public Dictionary<string, string>? Words => !Nt ? null : new() { ["max"] = "High", ["mid"] = "Mid", ["smart"] = "Adaptive", ["4"] = Over ? "Auto-pause" : "In-ear detection", ["6"] = "Low lag mode", ["27"] = "Spatial audio", ["29"] = Name.StartsWith('C') ? "Ultra Bass" : "Bass Enhance" };
+    public string[]? Acts => !Nt ? null : Over ? ["Button", "", "", "Hold the roller", "Slider", "", "Hold the button"]
+        : Noise.Contains('p') ? ["Press", "Double press", "Triple press", "Press and hold", "", "", "Double press and hold"] : ["Tap", "Double tap", "Triple tap", "Tap and hold", "", "", "Double tap and hold"];
     public static readonly int[] Ten = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], Six = [62, 250, 1000, 4000, 8000, 16000];
     public int Curves => Noise.Contains('2') ? 2 : 3;
 
@@ -195,6 +234,10 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'R' => [("off", 0), ("clear", 1), ("low", 2), ("mid", 4), ("max", 3), ("smart", 5)],
         'S' => [("off", 0), ("clear", 1), ("low", 2), ("mid", 4), ("max", 3)],
         'Q' => [("off", 0), ("clear", 1), ("max", 3)],
+        'N' => [("off", 5), ("clear", 7), ("low", 3), ("mid", 2), ("max", 1), ("smart", 4)], // Nothing and CMF send the number itself
+        'M' => [("off", 5), ("clear", 7), ("low", 3), ("mid", 2), ("max", 1)],
+        'H' => [("off", 5), ("clear", 7), ("low", 3), ("max", 1)],
+        'O' => [("off", 5), ("clear", 7), ("max", 1)],
         _ => [],
     };
 
@@ -205,6 +248,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'D' => [new(2, "Noise cancelling"), new(4, "Transparency"), new(0x800, "Adaptive"), new(1, "Off")],
         'B' => [new(1, "Noise cancelling"), new(4, "Transparency"), new(2, "Off")],
         'R' or 'S' or 'Q' => [new(8, "Noise cancelling"), new(2, "Transparency"), new(1, "Off")],
+        'N' or 'M' or 'H' or 'O' => [new(2, "Noise cancelling"), new(0x80, "Transparency"), new(0x20, "Off")],
         'C' => [new(8, "Max"), new(4, "Low"), new(2, "Transparency"), new(1, "Off")],
         _ => [],
     };
@@ -216,7 +260,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         int bit = BitOperations.TrailingZeroCount(raw);
         return Array.Find(Modes, m => m.Bit == bit).Name ?? (Noise[0], bit) switch
         {
-            ('A' or 'D' or 'F', 1) => "max", ('A' or 'D' or 'F', 3) => "off", ('A' or 'D' or 'F', 8 or 9) or ('B', 3) => "clear", ('D', 12 or 13 or 14) => "adaptive", _ => null,
+            ('A' or 'D' or 'F', 1) => "max", ('A' or 'D' or 'F', 3) => "off", ('A' or 'D' or 'F', 8 or 9) or ('B', 3) => "clear", ('D', 12 or 13 or 14) => "adaptive", ('O' or 'H', 2 or 3 or 4) => "max", _ => null,
         };
     }
 
@@ -230,7 +274,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         get
         {
             bool old = Noise.Contains('t');
-            (int Bit, int Fn)[] all = [(128, 8), (4, 1), (32, old ? 4 : 5), (64, old ? 5 : 6), (1024, 7), (2048, 10), (1, 3), (256, 9), (8, 11), (16, 12), (4096, 13), (8192, 17), (512, 0)];
+            (int Bit, int Fn)[] all = [(128, 8), (4, 1), (32, old ? 4 : 5), (64, old ? 5 : 6), (1024, 7), (2048, 10), (1, 3), (256, 9), (8, 11), (16, 12), (4096, 13), (8192, 17), (0x4000, 14), (0x8000, 15), (0x10000, 16), (0x20000, 18), (0x40000, 19), (512, 0)];
             return [.. Touch.Select(t => all.Where(a => (t & a.Bit) != 0).Select(a => a.Fn).ToArray())];
         }
     }

@@ -23,7 +23,7 @@ public static class Wire
 }
 
 /// <summary>Turns the byte stream back into messages. Survives garbage, split reads and sliced messages.</summary>
-public sealed class Reader
+public sealed class Reader(bool nt = false)
 {
     private readonly List<byte> _buf = [], _slices = [];
 
@@ -31,7 +31,8 @@ public sealed class Reader
     {
         _buf.AddRange(data);
         var found = new List<Msg>();
-        while (_buf.Count > 0)
+        if (nt) NtWire.Take(_buf, found);
+        while (!nt && _buf.Count > 0)
         {
             if (_buf[0] != 0xAA) { _buf.RemoveAt(0); continue; }
             int len = 0, pre = 1;
@@ -68,8 +69,10 @@ public sealed class Reader
 }
 
 public sealed record Ear(int? Level, bool Charging, bool Worn, bool Out);
-public sealed record Preset(int Id, string Name, int[] Gains);
-public sealed record Gesture(int Dev, int Button, int Act, int Fn);
+/// <param name="At">The frequencies, where they aren't the usual ones.</param>
+public sealed record Preset(int Id, string Name, int[] Gains, int[]? At = null);
+/// <param name="Cycle">The noise modes it steps through, on buds that keep that per gesture.</param>
+public sealed record Gesture(int Dev, int Button, int Act, int Fn, int Cycle = 0);
 /// <param name="Id">The Bluetooth address as it is written, in hex.</param>
 /// <param name="Main">The buds take their sound from this one.</param>
 public sealed record Host(string Id, string Name, bool Connected, bool ThisPc, bool Main, bool Playing);
@@ -90,14 +93,14 @@ public static class FastPair
 
 /// <summary>What the buds last reported. Only replies and pushes change it, never a write.</summary>
 /// <param name="any">Headphones of another maker: what they tell is shown, but there is no way to change them.</param>
-public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = false)
+public sealed partial class State(string called = "OnePlus Nord Buds 4 Pro", bool any = false)
 {
     /// <summary>Headphones someone said look different from what the app took them for: true over the ears, false earbuds.</summary>
     public static Dictionary<string, bool> Looks { get; set; } = [];
 
     private Model _model = any ? new("", called, "-", "", [], []) : Model.Find(null, called);
     private bool _one = any; // one battery, until a second one shows up
-    private readonly bool _worn = any && !Model.Ours(called) && !new[] { "bud", "pod", "dopes", "tws", "true wireless", "wf-", "ear", "liberty" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase)); // over the ears, going by the name
+    private readonly bool _worn = any && (Model.Find(null, called).Over || !Model.Ours(called) && !new[] { "bud", "pod", "dopes", "tws", "true wireless", "wf-", "ear", "liberty" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase))); // over the ears, going by the name
     private byte[] _can = [];
 
     public string Name => _model.Id == "" ? called : _model.Name;
@@ -107,12 +110,12 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = 
     /// <summary>One battery for the whole of it.</summary>
     public bool Neck => _model.Neck || _one;
     /// <summary>Drawn as a pair of headphones instead of two buds.</summary>
-    public bool Over => _one && Looks.GetValueOrDefault(called, _worn);
+    public bool Over => _model.Over || _one && Looks.GetValueOrDefault(called, _worn);
     public bool Wears => _model.Wears;
     public int Game => _model.Game;
-    public IEnumerable<string> Modes => Can(0x0404) ? _model.Modes.Select(m => m.Name) : [];
-    public Stop[] Stops => Can(0x0404) ? _model.Stops : [];
-    public Tuning[] Sounds => Can(0x0406) ? _model.Sounds(int.TryParse(Firmware?.Split('.')[0], out int v) ? v : 0) : [];
+    public IEnumerable<string> Modes => (Nt ? Noise != null : Can(0x0404)) ? _model.Modes.Select(m => m.Name) : [];
+    public Stop[] Stops => (Nt ? Noise != null : Can(0x0404)) ? _model.Stops : [];
+    public Tuning[] Sounds => (Nt ? Eq != null : Can(0x0406)) ? _model.Sounds(int.TryParse(Firmware?.Split('.')[0], out int v) ? v : 0) : [];
     public int[] Bands => _model.Bands;
     /// <summary>How many own curves fit. 0 until the buds have shown that they keep any.</summary>
     public int Room { get; private set; }
@@ -152,7 +155,7 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = 
     public Host? On => Hosts.Where(h => h.Connected && (h.Main || h.Playing)).MaxBy(h => (h.Main ? 2 : 0) + (h.Playing ? 1 : 0));
 
     /// <summary>Whether the buds know a command, by the list they gave on connecting. The Nord Buds 4 Pro were tried one command at a time instead.</summary>
-    public bool Can(ushort cmd) => cmd switch
+    public bool Can(ushort cmd) => Nt || cmd switch
     {
         0x0105 => Has(0), 0x0108 or 0x0401 => Has(3), 0x0109 => Has(4), 0x0400 => Has(5), 0x0403 => Has(7), 0x010C or 0x0404 => Has(8), 0x010F or 0x0406 => Has(10),
         0x0114 => Has(17) && Has(37), // buds without the newer codec command answer this one wrongly
@@ -179,6 +182,7 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = 
     private bool Read(ushort cmd, byte[] d)
     {
         if (d.Length == 0) return false;
+        if (Nt) return ReadNt(cmd, d);
         if (cmd == 0x0204)
             return d[0] switch
             {
@@ -328,7 +332,7 @@ public sealed class State(string called = "OnePlus Nord Buds 4 Pro", bool any = 
 }
 
 /// <summary>Keeps one control link to the buds and turns requests into writes that are read back.</summary>
-public sealed class Buds : IDisposable
+public sealed partial class Buds : IDisposable
 {
     /// <summary>The function a gesture gets while the PC answers it: nothing on the buds themselves.</summary>
     public const int Hush = 0;
@@ -373,13 +377,13 @@ public sealed class Buds : IDisposable
         }
     }
 
-    private void Serve(nuint s, string name)
+    internal void Serve(nuint s, string name)
     {
         _socket = s;
         Linked = true;
         _heard = false;
         State = new State(name);
-        var reader = new Reader();
+        var reader = new Reader(State.Nt);
         var chunk = new byte[2048];
         _ = Task.Run(ReadAll);
         _ = Task.Run(() => Watch(s));
@@ -449,6 +453,13 @@ public sealed class Buds : IDisposable
             w.Done.TrySetResult(m.Data);
             return;
         }
+        if (State.Nt)
+        {
+            if (m.Cmd == 0xE002) _ = Ask(0xC00A); // it only tells one bud right
+            else if (m.Cmd == 0xE00E) _ = ReadHosts();
+            else if (State.Apply(m.Cmd, m.Data)) Changed?.Invoke();
+            return;
+        }
         // The buds ask for the time on connect, and some firmware drops the link when nobody answers.
         if (m.Cmd == 0x0500)
         {
@@ -467,7 +478,8 @@ public sealed class Buds : IDisposable
         while (_socket == s && !_stop.IsCancellationRequested)
         {
             await Task.Delay(1500);
-            if (State.Connected && State.Hosts.Count(h => h.Connected) != 1 && (State.Ears[1].Out || State.Ears[2].Out)) await Ask(0x0112);
+            if (State.Nt) { await Task.Delay(1500); if (State is { Connected: true, Seated: true }) await Ask(0xC00A); }
+            else if (State.Connected && State.Hosts.Count(h => h.Connected) != 1 && (State.Ears[1].Out || State.Ears[2].Out)) await Ask(0x0112);
         }
     }
 
@@ -481,20 +493,30 @@ public sealed class Buds : IDisposable
             if (_socket == Bt.None || State.Any || !State.Can(cmd)) return null; // other makers' headphones never get one of our commands
             _seq = (byte)(_seq % 0xBF + 1);
             var done = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _waiting = new((ushort)(cmd | 0x8000), _seq, done);
-            Send(Wire.Frame(cmd, _seq, p));
+            _waiting = new((ushort)(State.Nt ? cmd & 0x7FFF : cmd | 0x8000), _seq, done);
+            Send(State.Nt ? NtWire.Frame(cmd, _seq, p) : Wire.Frame(cmd, _seq, p));
             return await done.Task.WaitAsync(TimeSpan.FromSeconds(1.5));
         }
         catch (Exception e) when (e is TimeoutException or TaskCanceledException) { return null; }
         finally { _waiting = null; _turn.Release(); }
     }
 
+    /// <summary>The link opened, but nobody on it answers: hang up.</summary>
+    private bool Deaf()
+    {
+        if (_heard || _socket is var s && s == Bt.None) return false;
+        _mute = true;
+        Bt.closesocket(s);
+        return true;
+    }
+
     public async Task ReadAll()
     {
+        if (State.Nt) { await ReadAllNt(); return; }
         if (await Ask(0x0100) == null) await Ask(0x0100); // everything else hangs on it
         await Ask(0x0103);
         var offered = await Ask(0x0200);
-        if (!_heard && _socket is var s && s != Bt.None) { _mute = true; Bt.closesocket(s); return; }
+        if (Deaf()) return;
         if (offered is { Length: > 2 })
         {
             byte[] codes = [.. offered.Skip(2).Where(c => c is 1 or 2 or 3 or 0xF1)];
@@ -521,13 +543,13 @@ public sealed class Buds : IDisposable
         Changed?.Invoke();
     }
 
-    private Task ReadNoise() => Ask(0x010C, 1, 1);
+    private Task ReadNoise() => State.Nt ? Ask(0xC01E, 3) : Ask(0x010C, 1, 1);
     private Task ReadSwitches()
     {
         var ids = State.Switchable(); // only what this model has: a long list drops the link on some
         return Ask(0x010D, [(byte)(ids.Length + 1), 0x05, .. ids]); // 05 is always asked first
     }
-    private async Task ReadEq() { await Ask(0x010F); await Ask(0x0122); }
+    private async Task ReadEq() { if (State.Nt) { await ReadEqNt(); return; } await Ask(0x010F); await Ask(0x0122); }
 
     /// <returns>Null when the buds accepted it, else a sentence for the person.</returns>
     private async Task<string?> Write(ushort cmd, params byte[] p)
@@ -548,7 +570,7 @@ public sealed class Buds : IDisposable
     public async Task<string?> Noise(string mode)
     {
         if (State.Bit(mode) is not { } bit) return "These buds don't have that noise mode.";
-        var e = await Write(0x0404, [1, 1, .. Mask(1 << bit)]);
+        var e = State.Nt ? await Put(0xF00F, 1, (byte)bit, 0) : await Write(0x0404, [1, 1, .. Mask(1 << bit)]);
         await ReadNoise();
         if (e == null && State.Noise != mode) { await Task.Delay(300); await ReadNoise(); } // some still report the old mode for a moment
         return e;
@@ -556,11 +578,12 @@ public sealed class Buds : IDisposable
 
     private static byte[] Mask(int bits) => bits > 0xFF ? [(byte)bits, (byte)(bits >> 8)] : [(byte)bits];
 
-    /// <summary>Which modes a long hold steps through.</summary>
-    public async Task<string?> HoldCycle(int mask)
+    /// <summary>Which modes a long hold steps through. Nothing's buds keep that for each hold by itself.</summary>
+    public async Task<string?> HoldCycle(int mask, int dev, int act)
     {
         mask &= State.Stops.Sum(s => s.Bit);
         if (int.PopCount(mask) < 2) return "Keep at least two modes.";
+        if (State.Nt) return await TouchNt(dev, act, 8, mask);
         var e = await Write(0x0404, [2, 1, .. Mask(mask)]);
         await Ask(0x010C, 2, 1);
         return e;
@@ -568,6 +591,7 @@ public sealed class Buds : IDisposable
 
     public async Task<string?> Switch(int id, bool on)
     {
+        if (State.Nt) return await SwitchNt(id, on);
         if (!State.Switchable().Contains((byte)id)) return "That switch isn't available.";
         var e = await Write(0x0403, (byte)id, (byte)(on ? 1 : 0));
         await ReadSwitches();
@@ -582,6 +606,7 @@ public sealed class Buds : IDisposable
 
     public async Task<string?> SelectEq(int id)
     {
+        if (State.Nt) return await SelectNt(id);
         var e = State.Custom.Find(c => c.Id == id) is { } mine
             ? await Write(0x0418, Curve(2, mine))
             : State.Sounds.Any(s => s.Id == id) ? await Write(0x0406, (byte)id) : "That preset no longer exists.";
@@ -592,6 +617,7 @@ public sealed class Buds : IDisposable
     /// <summary>Saves a curve on the buds and selects it. Id 0 makes a new one.</summary>
     public async Task<string?> SaveEq(Preset p)
     {
+        if (State.Nt) return await SaveNt(p);
         if (p.Gains.Length != State.Bands.Length) return $"A curve needs {State.Bands.Length} points.";
         if (p.Id == 0 && State.Custom.Count >= State.Room) return $"The buds hold {(State.Room == 2 ? "two" : "three")} curves. Delete one first.";
         var before = State.Custom.Select(c => c.Id).ToHashSet();
@@ -628,6 +654,12 @@ public sealed class Buds : IDisposable
 
     public async Task<string?> BassLevel(int level)
     {
+        if (State.Nt)
+        {
+            var said = await Put(0xF051, (byte)(State.Switches.GetValueOrDefault(29) ? 1 : 0), Raw(Math.Clamp(level, 1, State.BassRange[1])));
+            await ReadSwitch(29);
+            return said;
+        }
         var e = await Write(0x041B, 0xFB, 5, (byte)(sbyte)Math.Clamp(level, -5, 5));
         await Ask(0x0124);
         return e;
@@ -651,6 +683,7 @@ public sealed class Buds : IDisposable
     /// <summary>The buds take the whole gesture table at once, so the other entries are sent back unchanged.</summary>
     public async Task<string?> SetGesture(int dev, int act, int fn)
     {
+        if (State.Nt) return await TouchNt(dev, act, fn);
         await Ask(0x0108);
         var table = State.Gestures.Select(g => g.Dev == dev && g.Act == act && g.Button != 6 ? g with { Fn = fn } : g).ToList();
         if (table.SequenceEqual(State.Gestures)) return null;
@@ -671,8 +704,8 @@ public sealed class Buds : IDisposable
     public async Task<string?> Link(string id, bool on)
     {
         if (Address(id) is not { } mac) return "That device is no longer paired.";
-        var e = await Write(0x0429, [(byte)(on ? 1 : 2), .. mac]);
-        for (int i = 0; e == null && i < 12 && State.Hosts.Find(h => h.Id == id)?.Connected != on; i++) { await Task.Delay(500); await Ask(0x0112); }
+        var e = State.Nt ? await Put(0xF01B, [(byte)(on ? 1 : 0), .. mac]) : await Write(0x0429, [(byte)(on ? 1 : 2), .. mac]);
+        for (int i = 0; e == null && i < 12 && State.Hosts.Find(h => h.Id == id)?.Connected != on; i++) { await Task.Delay(500); if (State.Nt) await ReadHosts(); else await Ask(0x0112); }
         return e ?? (State.Hosts.Find(h => h.Id == id)?.Connected == on ? null : on ? "It didn't answer. Is its Bluetooth on?" : "The buds are still connected to it.");
     }
 
@@ -689,9 +722,10 @@ public sealed class Buds : IDisposable
         }
         if (on)
         {
-            await Ask(0x0109);
-            if (State.Ears[1].Worn || State.Ears[2].Worn) return "Take both buds out first. The ring is loud.";
+            await Ask(State.Nt ? (ushort)0xC00A : (ushort)0x0109);
+            if (State.Ears[1].Worn || State.Ears[2].Worn) return $"Take {(State.Over ? "them off" : "both buds out")} first. The ring is loud.";
         }
+        if (State.Nt) return await RingNt(on);
         return await Write(0x0400, (byte)(on ? 1 : 0));
     }
 
@@ -706,7 +740,7 @@ public sealed class Buds : IDisposable
 internal static class Bt
 {
     public static readonly nuint None = nuint.MaxValue;
-    private static readonly Guid Control = new("0000079A-D102-11E1-9B23-00025B00A5A5"), Older = new("00001107-D102-11E1-9B23-00025B00A5A5"), Serial = new("00001101-0000-1000-8000-00805F9B34FB");
+    private static readonly Guid Control = new("0000079A-D102-11E1-9B23-00025B00A5A5"), Older = new("00001107-D102-11E1-9B23-00025B00A5A5"), Nothing = new("AEAC4A03-DFF5-498F-843A-34487CF133EB"), Serial = new("00001101-0000-1000-8000-00805F9B34FB");
     public static readonly Guid Stream = new("DF21FE2C-2515-4FDB-8886-F12C4D67927C");
     // Known limit: matched by name; renamed buds need EARMARK_NAME set, or only show their battery.
     private static readonly string? Name = Environment.GetEnvironmentVariable("EARMARK_NAME") is { Length: > 0 } n ? n : null;
@@ -732,7 +766,7 @@ internal static class Bt
     /// <summary>The control link. Some realme buds have it under another number; on other makes the plain one belongs to the chip.</summary>
     public static nuint Open(ulong address, string name)
     {
-        foreach (var service in name.Contains("realme", StringComparison.OrdinalIgnoreCase) ? new[] { Control, Older, Serial } : [Control])
+        foreach (var service in Model.Find(null, name).Nt ? [Nothing] : name.Contains("realme", StringComparison.OrdinalIgnoreCase) ? new[] { Control, Older, Serial } : [Control])
             if (Open(address, service, out bool offered) is var s && (s != None || offered)) return s;
         return None;
     }

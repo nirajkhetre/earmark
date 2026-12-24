@@ -28,6 +28,14 @@
     for (const kind of ['link', 'gone', 'low', 'full']) add(`${kind} ${n}`, s, { kind, side: 2 });
     for (const noise of ['off', 'clear', 'adaptive', 'max']) add(`noise ${noise} ${n}`, { ...s, noise }, { kind: 'noise', side: 2 });
   }
+  // Nothing and CMF: their own words, a level without a sign, headphones that have controls
+  const words = { max: 'High', mid: 'Mid', smart: 'Adaptive', 6: 'Low lag mode', 27: 'Spatial audio', 29: 'Bass Enhance' }, ear = { ...on, nt: true, own: false, name: 'Nothing Ear (stick)', modes, game: 6, words, switches: { 4: true, 6: true, 27: true, 29: true } }, phones = { ...ear, over: true, neck: true, name: 'Nothing Headphone (1) Pro', space: 'Head tracking', ears: { 1: e(100, 1), 2: e(null, 1), 3: e(null) } };
+  for (const [n, s] of Object.entries({ ear, phones, earOff: { ...ear, switches: { 6: false, 27: false, 29: false } } })) {
+    for (const kind of ['link', 'gone', 'low', 'full', 'game', 'space', 'bass']) for (const x of [{}, { app: 'valorant' }]) add(`${kind} ${n} ${JSON.stringify(x)}`, s, { kind, side: 2, ...x });
+    for (const noise of modes) for (const kind of n === 'phones' ? ['noise'] : ['noise', 'in']) add(`${kind} ${noise} ${n}`, { ...s, noise }, { kind, side: 2 });
+  }
+  for (const name of ['Dirac OPTEO', 'Immersion Boost', 'Enhance Vocals']) add('eq nothing', ear, { kind: 'eq', side: 2, name });
+  add('eq three', ear, { kind: 'eq', side: 2, name: 'Custom', gains: [4, 0, -2] });
   const cut = [], broke = []; loud = false;
   for (const [n, s, m] of L) {
     state = structuredClone(s); up = false; now = null; $('#words').classList.remove('on');

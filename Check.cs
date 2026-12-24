@@ -70,6 +70,7 @@ internal static class Check
         Models();
         Others();
         Told();
+        Nothing().Wait();
         That(Pc.Keys("17,16,77") is [17, 16, 77] && Pc.Keys("") == null && Pc.Keys("17,999") == null && Pc.Keys("1,2,3,4,5") == null, "key codes from the window are checked");
         var h = Habit.Next(null, "Zoom", "noise", "low");
         h = Habit.Next(h, "Zoom", "noise", "low");
@@ -82,8 +83,8 @@ internal static class Check
     /// <summary>Every model in the table, and what the buds' own list of commands leaves of it.</summary>
     private static void Models()
     {
-        That(Model.All.Length == 137 && Model.All.Select(m => m.Id).Distinct().Count() == 137 && Model.All.Select(m => m.Name).Distinct().Count() == 128, "128 models under 137 numbers, each once");
-        That(Model.All.All(m => m.Sounds(999).Select(s => s.Id).Distinct().Count() == m.Sounds(999).Length && m.Sounds(999).All(s => s.Name.Length is > 2 and < 20) && m.Touch.Length <= 6), "every model has readable sounds and touches");
+        That(Model.All.Length == 158 && Model.All.Select(m => m.Id).Distinct().Count() == 158 && Model.All.Select(m => m.Name).Distinct().Count() == 149, "149 models under 158 numbers, each once");
+        That(Model.All.All(m => m.Sounds(999).Select(s => s.Id).Distinct().Count() == m.Sounds(999).Length && m.Sounds(999).All(s => s.Name.Length is > 2 and < 20) && m.Touch.Length <= 7 && m.Touches.All(t => t.Distinct().Count() == t.Length)), "every model has readable sounds and touches");
         That(Model.All.All(m => m.Modes.All(x => m.Mode(1 << x.Bit) == x.Name) && m.Name.Length < 45 && (m.Modes.Length == 0 || m.Modes.Any(x => x.Name == "clear") && m.Modes.Any(x => x.Name == "max") && m.Modes.Any(x => x.Name == "off"))), "every noise mode is read back as it was set");
         That(Model.All.All(m => m.Stops.All(x => m.Mode(x.Bit) != null)), "a long hold only stops at modes the buds have");
         That(Model.Find("060C12", "OPPO Enco Buds2").Id == "064810" && Model.Find("100201", "Desk buds").Id == "060814" && Model.Find(Model.Own, "Renamed").Name == "OnePlus Nord Buds 4 Pro", "found by name first, then by id, whatever the colour");
@@ -125,6 +126,141 @@ internal static class Check
         var longer = new Reader().Feed([0xAA, 0x0B, 0, 0, 0x00, 0x81, 1, 2, 0, 0, 0xFF, 0x05, 0x01]);
         That(longer is [{ Cmd: 0x8100, Data.Length: 4 }], "a list of commands longer than announced");
         That(Buds.Curve(1, new(0, "x", [1, 2, 3, 4, 5, 6]))[7..13].SequenceEqual(Hex("3E 00 01 FA 00 02")), "a six-band curve starts at 62 Hz");
+    }
+
+    /// <summary>What a pair by Nothing would say, on the other end of a real socket. Nobody here has one: this holds the app to the protocol notes, no more.</summary>
+    private sealed class Pretend : IDisposable
+    {
+        public readonly Dictionary<ushort, byte[]> Says;
+        public readonly List<string> Told = [];
+        public readonly Buds Buds = new();
+        private readonly System.Net.Sockets.Socket _here, _there;
+
+        public Pretend(string name, Dictionary<ushort, string> says)
+        {
+            Says = says.ToDictionary(x => x.Key, x => Hex(x.Value));
+            using var l = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+            l.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Loopback, 0));
+            l.Listen();
+            _here = new(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+            _here.Connect(l.LocalEndPoint!);
+            _there = l.Accept();
+            new Thread(Answer) { IsBackground = true }.Start();
+            new Thread(() => Buds.Serve((nuint)_here.Handle, name)) { IsBackground = true }.Start();
+        }
+
+        /// <summary>The same checksum rule as theirs, written out here so that a mistake in the app can't hide.</summary>
+        public void Say(ushort cmd, byte seq, byte[] p)
+        {
+            byte[] f = [0x55, 0x60, 1, (byte)cmd, (byte)(cmd >> 8), (byte)p.Length, 0, seq, .. p];
+            uint crc = 0xFFFF;
+            foreach (byte b in f) { crc ^= b; for (int i = 0; i < 8; i++) crc = crc % 2 == 1 ? crc / 2 ^ 0xA001 : crc / 2; }
+            _there.Send([.. f, (byte)crc, (byte)(crc >> 8)]);
+        }
+
+        private void Answer()
+        {
+            var buf = new List<byte>();
+            var chunk = new byte[512];
+            var found = new List<Msg>();
+            try
+            {
+                for (int n; (n = _there.Receive(chunk)) > 0;)
+                {
+                    buf.AddRange(chunk.AsSpan(0, n));
+                    NtWire.Take(buf, found);
+                    foreach (var m in found)
+                    {
+                        if (m.Cmd >= 0xF000) lock (Told) Told.Add($"{m.Cmd:X4} {Convert.ToHexString(m.Data)}");
+                        if (m.Cmd >= 0xF000) { Keep(m); Say((ushort)(m.Cmd & 0x7FFF), m.Seq, []); }
+                        else if (m.Cmd == 0xC028 && m.Data[0] > 0) Say(0x4028, m.Seq, [0, 0, 0]);
+                        else if (Says.TryGetValue(m.Cmd, out var p)) Say((ushort)(m.Cmd & 0x7FFF), m.Seq, p);
+                    }
+                    found.Clear();
+                }
+            }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+        }
+
+        private void Keep(Msg m)
+        {
+            var d = m.Data;
+            if (m.Cmd == 0xF00F) Says[0xC01E] = [1, d[1], 0, 2, 3, 0];
+            if (m.Cmd is 0xF010 or 0xF01D) Says[m.Cmd == 0xF010 ? (ushort)0xC01F : (ushort)0xC050] = [d[0], 0];
+            if (m.Cmd == 0xF04F) Says[0xC04C] = d;
+            if (m.Cmd == 0xF040) Says[0xC041] = d;
+            if (m.Cmd == 0xF004) Says[0xC00E] = d;
+            if (m.Cmd == 0xF051) Says[0xC04E] = d;
+            if (m.Cmd == 0xF052) Says[0xC04F] = d;
+            if (m.Cmd == 0xF041) Says[0xC044] = d;
+            if (m.Cmd == 0xF050) Says[0xC04D] = d;
+            if (m.Cmd == 0xF003) for (int i = 1; i < Says[0xC018].Length; i += 4) if (Says[0xC018].AsSpan(i, 3).SequenceEqual(d.AsSpan(1, 3))) Says[0xC018][i + 3] = d[4];
+            if (m.Cmd == 0xF01B) Says[0xC028][13] = d[0]; // the second device's state
+        }
+
+        public string Last { get { lock (Told) return Told.LastOrDefault() ?? ""; } }
+        public async Task<State> Here() { for (int i = 0; i < 300 && !Buds.State.Connected; i++) await Task.Delay(20); return Buds.State; }
+        public static async Task Until(Func<bool> so) { for (int i = 0; i < 50 && !so(); i++) await Task.Delay(20); }
+        public void Dispose() { _there.Close(); Buds.Dispose(); }
+    }
+
+    private static async Task Nothing()
+    {
+        That(NtWire.Frame(0xC007, 1).SequenceEqual(Hex("55 60 01 07 C0 00 00 01 AC DF")), "a question to Nothing's buds, with the checksum worked out elsewhere");
+        foreach (ushort bad in new ushort[] { 0xF012, 0xFC01, 0xC0FF })
+            try { NtWire.Frame(bad, 1); That(false, $"{bad:X4} is never sent to Nothing's buds"); } catch (InvalidOperationException) { }
+        var buf = Hex("01 55 55 60 01").Concat(NtWire.Frame(0xC042, 9, 1, 2)).Concat(Hex("55 40 01 07 40 02 00 05 01 02 55 60")).ToList();
+        var got = new List<Msg>();
+        NtWire.Take(buf, got);
+        That(got is [{ Cmd: 0xC042, Seq: 9 }, { Cmd: 0x4007, Seq: 5, Data.Length: 2 }] && buf.Count == 2, "their frames after garbage, one without a checksum, and half of one left for later");
+        That(Model.Ours("Ear (2)") && Model.Ours("Buds Pro") && !Model.Ours("Pixel Buds Pro") && !Model.Ours("Nothing Speaker") && Model.Find(null, "Ear (stick)").Id == "B157" && Model.Find(null, "nothing ear (A)").Id == "B162" && Model.Find(null, "CMF Buds Max") is { Nt: true, Id: "" } && Model.Find(null, "Nothing Headphone (4)").Over, "whose buds they are, with and without the maker's name");
+        That(new State("Nothing Headphone (a)", true) is { Nt: false, Links: false, Rings: false, Over: true } any && !any.Modes.Any(), "without their own link they show a battery and no controls");
+
+        string gestures = "08 02 01 02 09 02 01 03 08 02 01 07 0A 02 01 09 01 03 01 02 09 03 01 03 08 03 01 07 16 04 01 01 02";
+        using var ear = new Pretend("Nothing Ear", new() { [0xC007] = "03 02 54 03 BD 04 48", [0xC042] = "31 2E 30 2E 31", [0xC00A] = "02 02 84 03 81", [0xC01E] = "01 02 00 02 02 00", [0xC01F] = "03 00", [0xC04C] = "00 00", [0xC04D] = "00 00",
+            [0xC044] = "03 00 00 00 80 01 00 00 00 40 00 00 75 44 33 33 33 3F 02 00 00 80 BF 00 80 54 45 00 00 80 3F 00 00 00 A0 40 00 00 0C 43 CD CC 4C 3F 00 00 00 00 00 00 00 00 00",
+            [0xC018] = gestures, [0xC00E] = "01 01 01", [0xC041] = "02 00", [0xC027] = "01", [0xC04E] = "00 06", [0xC028] = "00 00 02 11 01 02 03 04 05 06 02 50 43 00 0A 0B 0C 0D 0E 0F 05 50 68 6F 6E 65" });
+        using var over = new Pretend("Nothing Headphone (1)", new() { [0xC007] = "01 06 5A", [0xC042] = "31", [0xC00A] = "01 06 84", [0xC01E] = "01 01 00", [0xC01F] = "00 00", [0xC04C] = "01 00", [0xC04D] = "00 00", [0xC04E] = "01 04", [0xC04F] = "00 00", [0xC00E] = "01 01 01", [0xC018] = "03 06 0A 01 1B 06 0A 07 0B 06 01 07 14" });
+        using var cmf = new Pretend("CMF Buds Pro 2", new() { [0xC007] = "02 02 50 03 50", [0xC042] = "31", [0xC00A] = "02 02 80 03 80", [0xC01E] = "01 05 00", [0xC050] = "03 00", [0xC04E] = "01 0A", [0xC04F] = "00 00", [0xC018] = "01 02 01 01 02" });
+        {
+            var p = ear;
+            var s = await p.Here();
+            var b = p.Buds;
+            That(s is { Connected: true, Nt: true, Firmware: "1.0.1", Neck: false } && s.Ears[1] is { Level: 84, Out: true, Worn: true, Charging: false } && s.Ears[2] is { Level: 61, Charging: true, Out: false } && s.Ears[3].Level == 72, "Nothing Ear: battery, charging and wear");
+            That(s.Noise == "mid" && s.EqName == "More Bass" && s.Bass == 3 && s is { Spaces.Length: 0, Room: 2 } && s.Switches is { Count: 4 } w && w[4] && !w[6] && w[17] && !w[29], "their noise mode, sound and switches");
+            That(s.Custom is [{ Id: 5, Name: "Custom" } c, { Id: State.Advanced, Gains.Length: 8, At: [55, .., 13200] }] && c.Gains.SequenceEqual([5, 2, -1]), "their two own curves, the bands in order");
+            That(s.Gestures.Count == 7 && s.Gestures[2] == new Gesture(1, 1, 4, 8, 0xA2) && s.Gestures[3] == new Gesture(1, 1, 7, 0) && s.Gestures[6].Cycle == 0x82, "their touches, without the dial on the case");
+            That(s.Hosts is [{ Id: "010203040506", Name: "PC", ThisPc: true, Connected: true }, { Name: "Phone", Connected: false }] && s.On == null, "their two devices");
+            That(await b.Noise("smart") == null && s.Noise == "smart" && p.Last == "F00F 010400" && await b.Noise("clear") == null && p.Last == "F00F 010700", "setting a noise mode");
+            That(await b.SelectEq(1) == null && s.EqName == "Voice" && p.Last == "F010 0100", "choosing a sound");
+            That(await b.SaveEq(new(5, "", [6, 0, -3])) == null && s.EqName == "Custom" && s.Custom[0].Gains.SequenceEqual([6, 0, -3]), "drawing the simple curve chooses it");
+            lock (p.Told) That(p.Told.Any(t => t == "F041 030000C0C0" + "010000000000007544" + "3333333F" + "02000040C000805445" + "0000803F" + "000000C04000000C43" + "CDCC4C3F" + "000000000000000000"), "and writes the bytes their own app writes");
+            That(await b.SaveEq(new(State.Advanced, "", [1, 2, 3, 4, 5, 6, -6, 9])) == null && s.EqName == "Advanced" && s.Custom[1].Gains.SequenceEqual([1, 2, 3, 4, 5, 6, -6, 6]), "the advanced curve, held to 6 dB");
+            That(await b.SelectEq(0) == null && s.EqName == "Balanced", "and back to a normal sound");
+            That(await b.BassLevel(5) == null && s.Bass == 5 && p.Last == "F051 000A" && await b.Switch(29, true) == null && s.Switches[29] && p.Last == "F051 010A", "bass level and switch");
+            That(await b.Switch(6, true) == null && s.Switches[6] && p.Last == "F040 0100" && await b.Switch(4, false) == null && !s.Switches[4] && p.Last == "F004 010100", "low lag and in-ear detection");
+            That(await b.SetGesture(2, 3, 6) == null && p.Last == "F003 0103010309" && await b.HoldCycle(0x22, 1, 4) == null && p.Last == "F003 0102010714" && s.Gestures[2].Cycle == 0x22 && await b.SetGesture(1, 2, 8) != null, "touches, and which modes a hold steps through");
+            That(await b.Link("0A0B0C0D0E0F", true) == null && p.Last == "F01B 010A0B0C0D0E0F" && s.Hosts[1].Connected, "connecting the other device");
+            p.Say(0xE003, 1, Hex("01 05 00"));
+            p.Say(0xE001, 2, Hex("01 02 D0"));
+            await Pretend.Until(() => s.Ears[1].Charging);
+            That(s.Noise == "off" && s.Ears[1] is { Level: 80, Charging: true, Out: true }, "what changes on the buds shows by itself");
+            That((await b.Ring(true))?.StartsWith("Take both") == true, "no ringing in an ear");
+            p.Says[0xC00A] = Hex("02 02 80 03 80");
+            That(await b.Ring(true) == null && s.Ears[2].Out && p.Last == "F002 0301", "out of the ears they ring");
+        }
+        {
+            var p = over;
+            var s = await p.Here();
+            That(s is { Neck: true, Over: true, Space: "Off", Eq: State.Advanced } && s.Ears[1] is { Level: 90, Worn: true, Out: true } && s.Gestures.Select(g => (g.Act, g.Fn)).SequenceEqual([(1, 14), (7, 3), (4, 8)]) && s.Acts![3] == "Hold the roller", "Nothing Headphone (1): one battery, a button and a roller");
+            That((await p.Buds.Spatial("Head tracking"))?.Contains("Bass Enhance") == true && await p.Buds.Switch(29, false) == null && (await p.Buds.Spatial("Fixed"))?.Contains("Advanced") == true && await p.Buds.SelectEq(0) == null && await p.Buds.Spatial("Head tracking") == null && s.Space == "Head tracking" && p.Last == "F052 0101", "one sound effect at a time");
+        }
+        {
+            var p = cmf;
+            var s = await p.Here();
+            That(s.EqName == "Pop" && s.Words!["29"] == "Ultra Bass" && s.Bass == 5 && await p.Buds.SelectEq(0) == null && s.EqName == "Dirac OPTEO" && p.Last == "F01D 0000" && await p.Buds.Switch(27, true) == null && s.Space == "Fixed", "CMF Buds Pro 2: sounds by kind of music");
+            That(s.Custom.Count == 0 && s.Hosts.Count == 0 && s.Switches.Count == 2 && s.Json().Contains("\"bassRange\":[1,5]"), "what they don't answer stays out of sight");
+        }
     }
 
     /// <summary>Headphones of any other maker, by the Fast Pair messages Google describes.</summary>
