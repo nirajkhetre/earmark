@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="earmark: your headphones can do more">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that gets more out of any headphones, over Bluetooth, USB or a cable: it evens out the headphones themselves and every song as it plays, plays to two pairs at once, makes quiet songs louder without clipping, and shows the battery of Bluetooth pairs live. For over 150 models it also controls noise cancelling, equalizer and touches.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.7.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/music.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"earmark","description":"A free, open-source Windows app that gets more out of any headphones, over Bluetooth, USB or a cable: it evens out the headphones themselves and every song as it plays, plays to two pairs at once, makes quiet songs louder without clipping, and shows the battery of Bluetooth pairs live. For over 150 models it also controls noise cancelling, equalizer and touches.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 10, Windows 11","softwareVersion":"0.7.0","url":"https://nirajkhetre.github.io/earmark/","downloadUrl":"https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe","image":"https://nirajkhetre.github.io/earmark/docs/social-preview.png","screenshot":"https://nirajkhetre.github.io/earmark/docs/music.webp","license":"https://github.com/nirajkhetre/earmark/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Niraj Khetre","url":"https://github.com/nirajkhetre"},"video":{"@type":"VideoObject","name":"earmark: get more out of any headphones on Windows","description":"A 34-second film of earmark, a free Windows app for any headphones: every song evened out, sound tuned for your pair, one laptop for two people, and music that waits when your headphones leave.","thumbnailUrl":"https://i.ytimg.com/vi/Qyw34XbXeIg/maxresdefault.jpg","uploadDate":"2026-12-25","duration":"PT34S","embedUrl":"https://www.youtube.com/embed/Qyw34XbXeIg"}}
 </script>
 <link rel="preload" href="buds.bin" as="fetch" crossorigin>
 <style>
@@ -71,6 +71,17 @@ header .get{height:38px;padding:0 18px;font-size:14px}
 .words>:nth-child(2){--n:1}.words>:nth-child(3){--n:2}.words>:nth-child(4){--n:3}
 .do{margin-top:34px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px}
 .words .fine{margin-top:18px;font-size:14px;max-width:none}
+
+/* the film, over the page */
+#watch{display:table;margin-bottom:14px;color:var(--ink);font-size:16px;font-weight:600}
+#watch::before{content:"";display:inline-block;margin-right:10px;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:var(--ink)}
+#film{width:min(1180px,100vw - 32px,(100vh - 150px)*16/9);margin:auto;padding:0;border:0;background:none;color:var(--soft);overflow:visible}
+#film[open]{animation:film .6s var(--go)}
+#film::backdrop{background:#eceeefeb;backdrop-filter:blur(22px)}
+#film div{aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#e6e6e8 url(https://i.ytimg.com/vi/Qyw34XbXeIg/maxresdefault.jpg) center/cover;box-shadow:0 0 0 1px #14171a1a,0 40px 90px -20px #14171a3d}
+#film iframe{width:100%;height:100%;border:0;display:block}
+#film form{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:20px;font-size:14px}
+@keyframes film{from{opacity:0;transform:translateY(22px) scale(.97)}}
 
 /* the app's segmented control, on plain radio buttons */
 .seg{display:flex;position:relative;padding:4px;border:0;border-radius:26px;background:var(--fill);max-width:100%}
@@ -143,7 +154,7 @@ footer nav{display:flex;gap:24px}
   .wide{display:none}
 }
 @media (min-width:761px){.slim{display:none}}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{transition-duration:.01s!important;transition-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}#film{animation:none!important}*,::before,::after{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
 <script>document.documentElement.classList.add("js")</script>
 </head>
@@ -170,7 +181,7 @@ footer nav{display:flex;gap:24px}
     <fieldset class="seg" data-seg="form"><i class="thumb"></i>
       <label><input type="radio" name="form" value="phones" checked>Headphones</label><label><input type="radio" name="form" value="common">Earbuds</label></fieldset>
   </div>
-  <p class="fine">Free and open source. Bluetooth, USB or a cable, on Windows 10 and 11.</p>
+  <p class="fine"><a id="watch" href="https://youtu.be/Qyw34XbXeIg">Watch the film</a>Free and open source. Bluetooth, USB or a cable, on Windows 10 and 11.</p>
 </div></section>
 
 <section class="act" data-act="music"><div class="words">
@@ -302,6 +313,11 @@ footer nav{display:flex;gap:24px}
 </section>
 </main>
 
+<dialog id="film" aria-label="The earmark film">
+  <div></div>
+  <form method="dialog"><p>Music: <a href="https://freemusicarchive.org/music/beat-mekanik/single/horizons-1/">Horizons</a> by JMHBM (Beat Mekanik), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened. The songs on screen are made up.</p><button class="key">Close</button></form>
+</dialog>
+
 <footer><div>
   <p>earmark is free under the MIT licence. OnePlus, Nord Buds, OPPO, Enco, HeyMelody, realme, DIZO, Nothing, CMF, Sony, LinkBuds, DSEE and Google Fast Pair are trademarks of their owners, named here only to say what the app works with.</p>
   <nav><a href="https://github.com/nirajkhetre/earmark">GitHub</a><a href="https://github.com/nirajkhetre/earmark/releases">Releases</a><a href="https://github.com/nirajkhetre/earmark/issues">Report a bug</a></nav>
@@ -392,6 +408,16 @@ $$(".seg").forEach(f => f.onchange = e => { PICK[f.dataset.seg](e.target.value);
 $("#wear").onclick = () => wear(!worn);
 $("#charge").oninput = e => { const v = +e.target.value; charge = v / 100; e.target.style.setProperty("--v", v + "%"); $("#percent").firstChild.data = v; $("#charged").textContent = v <= 20 ? "Low: the case light turns red, and a pop-up says so." : v === 100 ? "Full: time to go." : "Charging, with a green light."; pose() };
 
+/* ---------- the film: nothing comes from YouTube before the click ---------- */
+const film = $("#film"), rest = () => stage?.front(!film.open && !calmly && acts.some(a => a.seen));
+$("#watch").onclick = e => {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault();
+  film.firstElementChild.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/Qyw34XbXeIg?autoplay=1&rel=0" title="The earmark film" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"></iframe>';
+  film.showModal(); rest();
+};
+film.onclick = e => { if (e.target === film) film.close() };       // braces: returning false would cancel the button and the links
+film.onclose = () => { film.firstElementChild.replaceChildren(); rest() };
+
 /* ---------- the pop-ups: the app's own page, over this one ---------- */
 let drop = null;
 const ready = f => new Promise(ok => { const t = setInterval(() => { try { if (f.contentWindow.eval("stage").S) { clearInterval(t); ok(f.contentWindow) } } catch { } }, 60) });   // its 3D set is up
@@ -427,7 +453,7 @@ addEventListener("resize", () => { fit(); if (stage) open(); $$(".seg").forEach(
 fit(); $$(".seg").forEach(thumb); document.fonts?.ready.then(() => $$(".seg").forEach(thumb));
 /* each 3D picture only moves while it can be seen */
 new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; tellView() }).observe($("#window"));
-const near = new IntersectionObserver(es => { es.forEach(e => e.target.seen = e.isIntersecting); stage?.front(!calmly && acts.some(a => a.seen)) }); acts.forEach(a => near.observe(a));
+const near = new IntersectionObserver(es => { es.forEach(e => e.target.seen = e.isIntersecting); rest() }); acts.forEach(a => near.observe(a));
 
 Promise.all([fetch("buds.bin"), kits.phones = fetch("phones.bin").then(r => r.arrayBuffer())]).then(([r]) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() }).then(async b => {
   stage = Stage($("#stage"), b); stage.finish(finish);

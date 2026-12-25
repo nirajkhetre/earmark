@@ -18,6 +18,7 @@
 <p align="center">
   <a href="https://github.com/nirajkhetre/earmark/releases/latest/download/earmark.exe"><b>Download for Windows</b></a> ·
   <a href="https://nirajkhetre.github.io/earmark/"><b>Try it in your browser</b></a> ·
+  <a href="https://youtu.be/Qyw34XbXeIg"><b>Watch the film</b></a> ·
   <a href="#what-any-pair-gets">Features</a> ·
   <a href="#works-super-well-with">Works super well with</a> ·
   <a href="#faq">FAQ</a>
@@ -26,6 +27,8 @@
 <img src="docs/earmark-window.webp" alt="The earmark window on Windows: a song on its way to the earbuds, shaped by a curve and compared with the original, the next song getting a curve of its own, then the battery of each bud, transparency, and a bud leaving the ear and going back in" width="100%">
 
 Most headphones can do more than a PC asks of them. Windows sends every song the same way, players turn loud ones down, and the battery is a small number in a menu, if it is there at all. earmark adds what is missing around the pair you already have: a sound that fits it and each song, the volume your player took away, a second pair for a friend, and one good-looking window that shows what your headphones are doing.
+
+<a href="https://youtu.be/Qyw34XbXeIg"><img src="docs/film.webp" alt="Your headphones can do more. Watch the earmark film on YouTube, 34 seconds, with sound" width="100%"></a>
 
 ## What any pair gets
 
@@ -230,6 +233,6 @@ To work on the look with made-up data, run `python -m http.server` here and open
 
 ## Credits
 
-Written from the protocol notes of [QuickBuds](https://github.com/spizganed/QuickBuds) (GPL-3.0) and [nordbuds](https://github.com/chirag3082/nordbuds) (MIT), and for Nothing and CMF from what [nothing-ear-linux](https://github.com/SebastienDuruz/nothing-ear-linux) (MIT), [something-x](https://github.com/SoaOaoS/something-x) (MIT), [nothing-headphone-a-windows](https://github.com/pechenyka228/nothing-headphone-a-windows) (MIT), [ear-web](https://github.com/radiance-project/ear-web) (AGPL-3.0) and [swift-nothing-ear](https://github.com/bestK1ngArthur/swift-nothing-ear) (GPL-3.0) found out. Sony's part is written from what [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (MIT) by mos9527 and [the original](https://github.com/Plutoberth/SonyHeadphonesClient) (MIT) by Plutoberth found out, and checked against the recordings that come with it. No code is copied from any of them. The curves of measured pairs come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT) by Jaakko Pasanen, and from the people whose measurements it collects. The download includes .NET and the WebView2 SDK by Microsoft, under [their own licenses](THIRD-PARTY-NOTICES.txt).
+Written from the protocol notes of [QuickBuds](https://github.com/spizganed/QuickBuds) (GPL-3.0) and [nordbuds](https://github.com/chirag3082/nordbuds) (MIT), and for Nothing and CMF from what [nothing-ear-linux](https://github.com/SebastienDuruz/nothing-ear-linux) (MIT), [something-x](https://github.com/SoaOaoS/something-x) (MIT), [nothing-headphone-a-windows](https://github.com/pechenyka228/nothing-headphone-a-windows) (MIT), [ear-web](https://github.com/radiance-project/ear-web) (AGPL-3.0) and [swift-nothing-ear](https://github.com/bestK1ngArthur/swift-nothing-ear) (GPL-3.0) found out. Sony's part is written from what [SonyHeadphonesClient](https://github.com/mos9527/SonyHeadphonesClient) (MIT) by mos9527 and [the original](https://github.com/Plutoberth/SonyHeadphonesClient) (MIT) by Plutoberth found out, and checked against the recordings that come with it. No code is copied from any of them. The curves of measured pairs come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT) by Jaakko Pasanen, and from the people whose measurements it collects. The music in the film is [Horizons](https://freemusicarchive.org/music/beat-mekanik/single/horizons-1/) by JMHBM (Beat Mekanik), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened. The download includes .NET and the WebView2 SDK by Microsoft, under [their own licenses](THIRD-PARTY-NOTICES.txt).
 
 earmark is released under the [MIT license](LICENSE). OnePlus, Nord Buds, OPPO, Enco, HeyMelody, realme, DIZO, Nothing, CMF, Sony, LinkBuds, DSEE and Google Fast Pair are trademarks of their owners, named here only to say what the app works with.
