@@ -609,7 +609,7 @@ const WHY = {
 const showSong = () => {
   if (view !== "song") return;
   const w = N.want, on = w.on, playing = on && !!N.on && !N.why, why = on && WHY[N.why];
-  const [head, by, note] = !on ? ["Every song, at its best", "", "earmark listens to what plays and shapes it for your " + (S.over ? "headphones" : "buds") + ", song by song. It works with Spotify, YouTube and any other player. Nothing is installed, and nothing leaves this PC."]
+  const [head, by, note] = !on ? ["Every song, at its best", "", "earmark listens to what plays and shapes it for your " + (S.over ? "headphones" : "buds") + ", song by song. It works with Spotify, YouTube and any other player. Nothing is installed, and your music stays on this PC."]
     : why ? [why[0].replace("{}", N.app || "This app"), "", why[1]] : !N.app ? ["Play something", "", "Spotify, YouTube or any other player. earmark picks it up by itself."] : [N.title || N.app, N.artist ?? "", did()];
   const t = $("#title"); t.classList.toggle("long", head.length > 34); swap(t, head); swap($("#by"), by); $("#by").hidden = !by;
   const now = performance.now(), d = $("#did"); if (d.dataset.head !== head + w.volume + !!N.hand || now - toldAt > 3000) { if (d.dataset.t !== note) toldAt = now; d.dataset.head = head + w.volume + !!N.hand; swap(d, note) }

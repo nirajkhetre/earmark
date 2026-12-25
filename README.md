@@ -85,7 +85,7 @@ Keep earmark in the tray. A card drops from the top of the screen when your head
 
 - **A live 3D view:** earbuds or headphones, in light or dark to match yours. With pairs that can tell, take a bud out, wear it or put it back, and the picture does the same.
 - **Light on your PC:** it waits for your headphones to report changes instead of asking, and stops drawing when you aren't looking.
-- **Private:** no account and no telemetry. The app talks to your headphones and to nothing else. With Music on, the names of songs and their curves are kept in a file on your PC, up to 3,000 of them.
+- **Private:** no account and no telemetry, and earmark itself sends nothing over the internet. Its window is drawn by Microsoft Edge WebView2, a part of Windows, which contacts Microsoft on its own, for example to check the address of the app's built-in page. With Music on, the names of songs and their curves are kept in a file on your PC, up to 3,000 of them.
 
 ## Works super well with
 
