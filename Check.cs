@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Earmark;
@@ -72,6 +73,7 @@ internal static class Check
         Told();
         Tuned();
         Nothing().Wait();
+        Sony().Wait();
         That(Pc.Keys("17,16,77") is [17, 16, 77] && Pc.Keys("") == null && Pc.Keys("17,999") == null && Pc.Keys("1,2,3,4,5") == null, "key codes from the window are checked");
         var h = Habit.Next(null, "Zoom", "noise", "low");
         h = Habit.Next(h, "Zoom", "noise", "low");
@@ -122,11 +124,22 @@ internal static class Check
         d.Apply(0x8109, Hex("00 03 01 02 02 01 03 04"));
         That(d.Ears[1] is { Worn: true, Out: true } && d.Ears[2] is { Worn: false, Out: true } && !d.Ears[3].Out, "in the ear without the bit for out, as the Air Pro says it");
         That(new State("realme Buds T110").Loose && !d.Loose && new State("realme Buds Air 9") is { Neck: false, Game: 0x06 } n && n.Bit("max") == 3 && n.Bit("low") == null, "buds that number their own answers, and a realme newer than this app");
-        That(Model.Ours("realme Buds Q2s") && Model.Find("060C12", "realme Buds Q2s").Id == "060C12" && !Model.Ours("realme Cobble Speaker") && !Model.Ours("WH-1000XM5"), "whose buds they are");
+        That(Model.Ours("realme Buds Q2s") && Model.Find("060C12", "realme Buds Q2s").Id == "060C12" && !Model.Ours("realme Cobble Speaker") && !Model.Ours("QC45"), "whose buds they are");
 
         var longer = new Reader().Feed([0xAA, 0x0B, 0, 0, 0x00, 0x81, 1, 2, 0, 0, 0xFF, 0x05, 0x01]);
         That(longer is [{ Cmd: 0x8100, Data.Length: 4 }], "a list of commands longer than announced");
         That(Buds.Curve(1, new(0, "x", [1, 2, 3, 4, 5, 6]))[7..13].SequenceEqual(Hex("3E 00 01 FA 00 02")), "a six-band curve starts at 62 Hz");
+    }
+
+    /// <summary>Both ends of a real socket, for a pair that isn't here.</summary>
+    private static (System.Net.Sockets.Socket Here, System.Net.Sockets.Socket There) Line()
+    {
+        using var l = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        l.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Loopback, 0));
+        l.Listen();
+        var here = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        here.Connect(l.LocalEndPoint!);
+        return (here, l.Accept());
     }
 
     /// <summary>What a pair by Nothing would say, on the other end of a real socket. Nobody here has one: this holds the app to the protocol notes, no more.</summary>
@@ -140,12 +153,7 @@ internal static class Check
         public Pretend(string name, Dictionary<ushort, string> says)
         {
             Says = says.ToDictionary(x => x.Key, x => Hex(x.Value));
-            using var l = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
-            l.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.IPv6Loopback, 0));
-            l.Listen();
-            _here = new(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
-            _here.Connect(l.LocalEndPoint!);
-            _there = l.Accept();
+            (_here, _there) = Line();
             new Thread(Answer) { IsBackground = true }.Start();
             new Thread(() => Buds.Serve((nuint)_here.Handle, name)) { IsBackground = true }.Start();
         }
@@ -201,7 +209,7 @@ internal static class Check
 
         public string Last { get { lock (Told) return Told.LastOrDefault() ?? ""; } }
         public async Task<State> Here() { for (int i = 0; i < 300 && !Buds.State.Connected; i++) await Task.Delay(20); return Buds.State; }
-        public static async Task Until(Func<bool> so) { for (int i = 0; i < 50 && !so(); i++) await Task.Delay(20); }
+        public static async Task Until(Func<bool> so, int times = 50) { for (int i = 0; i < times && !so(); i++) await Task.Delay(20); }
         public void Dispose() { _there.Close(); Buds.Dispose(); }
     }
 
@@ -264,6 +272,179 @@ internal static class Check
         }
     }
 
+    /// <summary>A pair by Sony. What it says is mostly what real ones were recorded saying, with other names and addresses. Nobody here has one.</summary>
+    private sealed class Pretended : IDisposable
+    {
+        public readonly Dictionary<string, byte[]> Says = []; // table, command and the byte after it, then the answer
+        public readonly List<string> Told = [], Wrong = [];
+        public readonly Buds Buds = new();
+        public int Lose; // this many messages never arrive
+        public byte[]? Question; // asked back after the next change
+        private readonly System.Net.Sockets.Socket _here, _there;
+        private readonly Dictionary<byte, byte[]> _curves = [];
+        private readonly Queue<byte> _open = []; // said and not confirmed yet
+        private byte _turn, _next;
+
+        public Pretended(string name, params string[] says)
+        {
+            if (says.Length == 0) Lose = 999; // nobody there
+            foreach (var x in says.Select(Hex)) Says[$"{x[0]:X2}{x[1] - 1:X2}{x[2]:X2}"] = x[1..];
+            (_here, _there) = Line();
+            new Thread(Answer) { IsBackground = true }.Start();
+            new Thread(() => Buds.Serve((nuint)_here.Handle, name)) { IsBackground = true }.Start();
+        }
+
+        /// <summary>The same framing, written out here so that a mistake in the app can't hide.</summary>
+        public void Say(byte table, byte[] p)
+        {
+            byte turn = _next;
+            if (table != 1) lock (_open) { _open.Enqueue(turn = _turn); _turn = (byte)(1 - _turn); }
+            var body = new List<byte> { table, turn, 0, 0, 0, 0 };
+            body[4] = (byte)(p.Length / 256); body[5] = (byte)(p.Length % 256);
+            body.AddRange(p);
+            int sum = 0;
+            foreach (byte b in body) sum += b;
+            body.Add((byte)(sum % 256));
+            var f = new List<byte> { 62 };
+            foreach (byte b in body) if (b is 60 or 61 or 62) f.AddRange([61, (byte)(b - 16)]); else f.Add(b);
+            f.Add(60);
+            _there.Send([.. f]);
+        }
+
+        private void Answer()
+        {
+            var f = new List<byte>();
+            var chunk = new byte[1024];
+            bool odd = false;
+            try
+            {
+                for (int n; (n = _there.Receive(chunk)) > 0;)
+                    foreach (byte b in chunk.AsSpan(0, n).ToArray())
+                        if (b == 62) f.Clear();
+                        else if (b == 61) odd = true;
+                        else if (b != 60) { f.Add((byte)(odd ? b + 16 : b)); odd = false; }
+                        else Heard([.. f]);
+            }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+        }
+
+        private void Heard(byte[] f)
+        {
+            byte[] p = f[6..^1];
+            if (f.SkipLast(1).Sum(b => b) % 256 != f[^1] || f[5] != p.Length) Wrong.Add("frame " + Convert.ToHexString(f));
+            if (f[0] == 1) { lock (_open) if (!_open.TryDequeue(out var said) || f[1] != 1 - said) Wrong.Add("receipt"); return; }
+            if (Lose-- > 0) return;
+            if (f[1] != _next) Wrong.Add("turn " + Convert.ToHexString(f));
+            _next = (byte)(1 - _next);
+            Say(1, []);
+            string key = $"{f[0]:X2}{p[0]:X2}{p[1]:X2}";
+            if (p[0] % 16 is not (8 or 4 or 12) || p[0] is 4 or 0x18) { if (Says.TryGetValue(key, out var a)) Say(f[0], a); return; }
+            lock (Told) Told.Add($"{f[0]:X2}{p[0]:X2} {Convert.ToHexString(p[1..])}");
+            if (p[0] == 0x3C) { var all = Says["0E3602"]; int at = all.AsSpan().IndexOf(p.AsSpan(3)); all[at + 17] = (byte)(p[2] == 1 ? 2 : 0); }
+            if (p[0] is 0x94 or 0x98 or 0x3C) return;
+            if (p[0] == 0x58) // the curve of the sound that is on, whichever way it was asked for
+            {
+                var was = Says[$"0C56{p[1]:X2}"];
+                byte id = p[2] == 255 ? was[2] : p[2];
+                if (p[3] > 0) _curves[id] = p[4..];
+                var c = _curves.GetValueOrDefault(id) ?? [.. Enumerable.Repeat((byte)(was[3] == 6 ? 10 : 6), was[3])];
+                p = [p[0], p[1], id, (byte)c.Length, .. c];
+            }
+            Says[$"{f[0]:X2}{p[0] - 2:X2}{p[1]:X2}"] = [(byte)(p[0] - 1), .. p[1..]];
+            Say(f[0], [(byte)(p[0] + 1), .. p[1..]]);
+            if (Question is { } q) { Question = null; Say(0x0C, q); }
+        }
+
+        public string Last { get { lock (Told) return Told.LastOrDefault() ?? ""; } }
+        public bool Was(string what) { lock (Told) return Told.Contains(what); }
+        public async Task<State> Here() { for (int i = 0; i < 500 && !Buds.State.Connected; i++) await Task.Delay(20); return Buds.State; }
+        public void Dispose() { _there.Close(); Buds.Dispose(); }
+    }
+
+    private static string Text(string t) => Convert.ToHexString([(byte)t.Length, .. System.Text.Encoding.ASCII.GetBytes(t)]);
+
+    private static async Task Sony()
+    {
+        That(SyWire.Frame(0x0C66, 1, 0x3D).SequenceEqual(Hex("3E 0C 01 00 00 00 02 66 3D 2D B2 3C")) && SyWire.Receipt(0).SequenceEqual(Hex("3E 01 01 00 00 00 00 02 3C")), "a question to Sony's, with a byte that has to be written differently, and a receipt");
+        foreach (var (cmd, p) in new (int, string)[] { (0x0C24, "03 01"), (0x0C30, "00"), (0x0CF8, "09 00"), (0x0E3C, "02 02 30 30 3A 30 30 3A 30 30 3A 30 30 3A 30 30 3A 30 30"), (0x0E48, "02 01") })
+            try { SyWire.Frame((ushort)cmd, 0, Hex(p)); That(false, $"{cmd:X4} {p} is never sent to Sony's"); } catch (InvalidOperationException) { }
+        var buf = Hex("3C 55 3E 0C 00 00 3E 0C 01 00 00 00 02 67 3D 2D B3 3C 3E 0C 00 00 00 00 02 67 01 00 3C 3E 0C").ToList();
+        var got = new List<Msg>();
+        SyWire.Take(buf, got);
+        That(got is [{ Cmd: 0x0C67, Seq: 1, Data: [0x3D] }] && buf.Count == 2, "their frames after garbage, one with a wrong sum, and half of one left for later");
+        That(Model.Ours("WH-1000XM5") && Model.Ours("LinkBuds S") && !Model.Ours("LinkBuds Speaker") && !Model.Ours("SRS-XB13") && Model.Find(null, "WI-C100") is { Neck: true, Over: false } && Model.Find(null, "ULT WEAR").Over && Model.Find(null, "WF-C700N") is { Neck: false, Sy: true }, "which ones are theirs, and what they look like");
+
+        string mac = "34 34 3A 34 34 3A 34 34 3A 34 34 3A 34 34 3A 34", pc = Text(Environment.MachineName);
+        using var buds = new Pretended("WF-1000XM5", "0C 01 00 03 00 30 18 00 00", "0C 05 02 05 36 2E 31 2E 30",
+            "0C 07 00 2E 10 FF 12 FF 13 FF 14 FF 15 FF 16 FF 17 FF 23 FF 25 36 11 FF 27 FF 29 FF 2A FF 92 FF 50 11 6B 08 70 01 90 FF A1 12 C1 FF C2 FF E2 1B F1 38 FC 0D 93 FF F6 33 F9 41 D1 3B 94 FF 40 2E 42 3A 44 FF FF 2D 19 FF F3 26 E7 1A D2 20 FD 2B B6 1D B0 42 B2 43 B8 1F B7 15 34 3F F4 23 F5 24",
+            "0E 07 00 0B 42 3D 53 FF 54 FF F1 FF 60 FF 61 FF F2 FF 63 FF F8 30 32 04 31 FF", $"0C D1 D1 00 01 {Text("SIDETONE_SETTING")} 00", "0C D7 D1 00 01", $"0C D1 D2 00 01 {Text("MULTIPOINT_SETTING")} 00", "0C D7 D2 00 00",
+            "0C 13 02 02", "0C 67 17 01 00 01 00 14", "0C F7 0C 01 01", "0C 57 00 A0 06 14 0B 0A 0D 09 0C", "0C E7 01 01", "0C F7 03 02 35 20", "0C F7 0F 01", "0C F7 01 00", "0E 47 01 00 01", "0C 23 09 00 00 64 00 64 64", "0C 23 0A 35 00 1E",
+            "0C 51 00 06 15 05 00 00 10 00 14 00 A0 00 A1 00", // the rest is made up: no recording has these three
+            $"0E 37 02 03 {mac} 31 01 2A 41 04 {pc} {mac} 32 02 5A 02 0C {Text("Phone")} {mac} 33 00 FF FF FF {Text("Tablet")} 01", "0C F1 03 02 00 00 00 03 00 01 00 01 35 02 00 01 01 43 20 01 00 20 01 00 20 02 20 01 00 20 21 00");
+        using var silent = new Pretended("WF-1000XM4");
+        using var over = new Pretended("WH-1000XM3", "0C 01 00 40 10", "0C 05 02 05 34 2E 35 2E 32", "0C 07 00 13 11 C1 12 13 14 30 71 62 81 42 41 51 A1 E1 E2 D1 D2 F4 39", "0C 51 01 06 15 0C 00 00 10 00 11 00 12 00 13 00 14 00 15 00 16 00 17 00 A0 00 A1 00 A2 00",
+            $"0C D1 D1 02 {Text("ASSIGNABLE_KEY_SETTING")} 00 02 03 02 00 00 01 00 00 00 00", $"0C D1 D2 02 {Text("TOUCH_PANEL_SETTING")} 00 01", "0C D7 D1 02 00", "0C D7 D2 01 01", "0C 57 01 00 06 0A 0A 0A 0A 0A 0A", "0C 67 02 01 02 02 01 00 00", "0C E7 01 00 00", "0C E7 02 00 01", "0C 11 00 64 00", "0C 19 00 10", "0E 47 01 01 01");
+        using var clip = new Pretended("LinkBuds Clip", "0C 01 00 03 00 30 15 00 00", "0C 05 02 05 32 2E 30 2E 33", "0C 07 00 1E 10 FF 11 FF 12 FF 13 FF 14 FF 15 FF 17 FF 19 FF 23 FF 27 FF 29 FF 2A FF 32 14 50 04 90 FF A1 05 B2 15 B8 08 C1 FF D2 09 D3 0E E1 06 E2 07 EB 10 E6 02 E8 FF E9 FF F3 0C FA 0A FD 0D",
+            "0E 07 00 07 31 FF 32 01 42 13 51 FF F1 FF F2 FF F8 10", $"0C D1 D2 00 01 {Text("MULTIPOINT_SETTING")} 00", "0C D7 D2 00 00", $"0C D1 D3 01 01 {Text("TAP_SENSITIVITY_SETTING")} 00 02 00 00 00 00", "0C D7 D3 01 00", "0C 13 02 01", "0C 51 00 0A 0D 08 00 00 30 00 31 00 32 00 33 00 A0 00 A1 00 A2 00",
+            "0C 57 00 32 0A 0A 0A 05 05 06 06 06 08 08 09", "0C E7 01 01", "0C E7 00 00", "0E 47 01 00 01", "0C 23 09 4E 00 00 00 64 64", "0C 23 0A 3C 00 1F", "0C F7 03 02 46 20", "0E 37 02 00 00");
+        {
+            var p = buds;
+            var s = await p.Here();
+            var b = p.Buds;
+            That(s is { Connected: true, Sy: true, Firmware: "6.1.0", Codec: "AAC", Neck: false } && s.Ears[1] is { Level: null, Out: false } && s.Ears[2] is { Level: 100, Out: true, Worn: false } && s.Ears[3].Level == 53, "Sony WF-1000XM5: firmware, codec and battery, with the left bud off");
+            That(s is { Noise: "off", Ambient: 20, Voices: false, Cycle: 0 } && s.Modes.SequenceEqual(["off", "clear", "max"]) && s.Stops.Length == 0, "their noise modes");
+            That(s is { EqName: "Manual", Bass: 10, Reach: 10, Room: 2 } && s.Custom[0].Gains.SequenceEqual([1, 0, 3, -1, 2]) && s.Custom[1].Gains.Length == 0 && s.Bands is [400, .., 16000] && s.Sounds.Select(x => x.Name).SequenceEqual(["Off", "Bright", "Vocal"]), "their sounds, Clear Bass and the curve of the one that is on");
+            That(s.Switches is { Count: 7 } w && w[4] && w[17] && w[State.Upscale] && w[State.Prompts] && !w[State.Talking] && !w[State.Nods] && !w[State.Sidetone], "their switches, where on is sometimes 0");
+            That(s.Hosts is [{ ThisPc: true, Main: true, Connected: true }, { Name: "Phone", Connected: true, Main: false }, { Name: "Tablet", Connected: false }] && s.On is { ThisPc: true } && s.Links, "their devices, and which one has the sound");
+            That(s.Gestures.SequenceEqual([new(1, 1, 1, 23), new(2, 1, 1, 20)]) && s.Touches[0].SequenceEqual([8, 23, 20, 10]) && s.Acts![0] == "Touch", "what a touch does on each side");
+            That(await b.Noise("max") == null && s.Noise == "max" && p.Last == "0C68 170101000014" && await b.Ambient(12, true) == null && s is { Noise: "clear", Ambient: 12, Voices: true } && p.Last == "0C68 17010101010C", "setting a noise mode, and how much of the room comes in");
+            p.Lose = 1;
+            That(await b.Noise("off") == null && s.Noise == "off" && p.Last == "0C68 17010001010C", "a message that got lost is sent again");
+            That(await b.SelectEq(0x14) == null && s is { EqName: "Vocal", Bass: null } && p.Last == "0C58 001400" && await b.SelectEq(0x30) != null, "choosing a sound");
+            That(await b.SaveEq(new(0xA1, "", [1, 2, 3, 4, -12])) == null && s is { EqName: "Custom 1", Bass: 0 } && s.Custom[1].Gains.SequenceEqual([1, 2, 3, 4, -10]) && p.Was("0C58 00A100") && p.Last == "0C58 00A1060A0B0C0D0E00", "drawing a curve chooses it first and is held to 10 dB");
+            That(await b.BassLevel(-4) == null && s.Bass == -4 && s.Custom[1].Gains[0] == 1 && p.Last == "0C58 00A106060B0C0D0E00", "Clear Bass leaves the curve alone");
+            That(await b.Switch(State.Talking, true) == null && s.Switches[State.Talking] && p.Last == "0CF8 0C0001" && await b.Switch(4, false) == null && !s.Switches[4] && p.Last == "0CF8 0101" && await b.Switch(17, false) == null && p.Last == "0CD8 D20001", "speak-to-chat, auto-pause and two devices");
+            p.Question = Hex("99 00 08 01");
+            That(await b.Switch(State.Upscale, false) == null && !s.Switches[State.Upscale] && p.Was("0CE8 0100"), "DSEE");
+            await Pretend.Until(() => p.Was("0C98 000801"));
+            That(p.Was("0C94 0000") && p.Was("0C98 000801"), "a question back about that click gets a yes");
+            p.Say(0x0C, Hex("99 00 02 01"));
+            await Task.Delay(150);
+            That(!p.Was("0C98 000201"), "one about their firmware doesn't");
+            That(await b.SetGesture(2, 1, 10) == null && s.Gestures[1].Fn == 10 && p.Last == "0CF8 03023521" && await b.SetGesture(2, 1, 8) != null, "a touch, and one that side can't do");
+            That(await b.Link("444444444443", true) == null && s.Hosts[2].Connected && p.Last == "0E3C 0201" + mac.Replace(" ", "") + "33", "connecting another device");
+            p.Say(0x0C, Hex("25 09 50 00 5A 01 64 64"));
+            p.Say(0x0C, Hex("69 17 01 01 00 00 0C"));
+            await Pretend.Until(() => s.Noise == "max");
+            That(s.Noise == "max" && s.Ears[1] is { Level: 80, Out: true } && s.Ears[2] is { Level: 90, Charging: true, Out: false }, "what changes on the buds shows by itself");
+            That(p.Wrong.Count == 0, "every message confirmed, in turn: " + string.Join(", ", p.Wrong));
+        }
+        {
+            var p = over;
+            var s = await p.Here();
+            var b = p.Buds;
+            That(s is { Over: true, Neck: true, Codec: "LDAC", Noise: "max", EqName: "Off", Room: 3, Links: false } && s.Ears[1] is { Level: 100, Out: true } && s.Sounds.Length == 9, "Sony WH-1000XM3, which speak the older way");
+            That(s.Switches is { Count: 4 } w && w[State.Panel] && w[State.Upscale] && w[State.Prompts] && !w[State.Steady], "their switches, where on is always 1");
+            That(await b.Noise("clear") == null && s is { Noise: "clear", Ambient: 20 } && p.Last == "0C68 02110200010014" && await b.Noise("max") == null && p.Last == "0C68 02110202010000" && await b.Noise("off") == null && s.Noise == "off", "their noise modes, set in one message");
+            That(await b.SaveEq(new(0xA0, "", [5, 0, 0, 0, -5])) == null && s.EqName == "Manual" && p.Was("0C58 01A000") && p.Last == "0C58 01FF060A0F0A0A0A05", "a curve goes to whichever is on");
+            p.Question = Hex("99 01 01 01");
+            That(await b.Switch(State.Steady, true) == null && s.Switches[State.Steady] && p.Was("0CE8 010001"), "a stable connection first");
+            await Pretend.Until(() => p.Was("0C98 010101"));
+            That(p.Was("0C94 0100") && p.Was("0C98 010101") && p.Wrong.Count == 0, "and the yes it needs");
+        }
+        {
+            var s = await clip.Here();
+            That(!s.Modes.Any() && s is { EqName: "Hard", Reach: 6, Bass: null, Ambient: null } && s.Bands.Length == 10 && s.Gestures.Count == 0 && s.Hosts.Count == 0 && s.Json().Contains("\"fixed\":true"), "LinkBuds Clip: ten bands, no noise modes, and touches stay out of sight until they say what they can do");
+        }
+        await Pretend.Until(() => !silent.Buds.Linked, 300);
+        That(!silent.Buds.Linked && !silent.Buds.State.Connected, "a link where nobody answers is hung up, and Windows' own number has to do");
+        var six = new State("WH-1000XM6");
+        six.Apply(0x0C01, Hex("00 03 00 30 18 00 00"));
+        six.Apply(0x0C07, Hex("00 02 6D FF 69 FF"));
+        That(six.Apply(0x0C69, Hex("19 01 01 01 01 0A 01 02")) && six is { Noise: "clear", Ambient: 10, Voices: true } && six.Quiet("max")!.SequenceEqual(Hex("19 01 01 00 01 0A 01 02")) && six.Apply(0x0C67, Hex("30 02")) && six.Stops.Length == 3 && six.Gestures is [{ Act: 2, Fn: 8 }] && six.Cycle == 6, "WH-1000XM6: what else is in the message stays as it was, and the noise button");
+        That(!six.Apply(0x0C67, Hex("19 01 01")) && !six.Apply(0x0C57, Hex("00")) && !six.Apply(0x0CF1, Hex("03 09 00")), "short messages are ignored");
+    }
+
     /// <summary>Headphones of any other maker, by the Fast Pair messages Google describes.</summary>
     private static void Others()
     {
@@ -291,12 +472,30 @@ internal static class Check
         That(a.Hear(70) && a is { Neck: true, Over: false } && a.Hear(3, 3, Hex("46 7F 7F")) && !a.Neck && a.Ears[2].Level == null, "earbuds that only tell one number are still drawn as earbuds");
         That(!e.Hear(50) && e.Ears[1].Level == 87, "Windows' number doesn't replace better ones");
 
+        // Evening out the pair itself.
+        That(Measured.Match("WH-1000XM4") == "Sony WH-1000XM4" && Measured.Match("Galaxy Buds2 Pro (8F3A)")?.StartsWith("Samsung Galaxy Buds2 Pro") == true && Measured.Match("JBL TUNE510BT") == "JBL Tune 510BT" && Measured.Match("OnePlus Buds Pro 2") == "OnePlus Buds Pro 2", "measured headphones are found by the name they go by");
+        That(Measured.Match("OnePlus Nord Buds 4 Pro") == null && Measured.Match("Buds Pro") == null && Measured.Match("Headphones") == null && Measured.Match("Airdopes 141") == null, "and no name is guessed at");
+        That(Measured.Curve("Sony WH-1000XM4") is { Length: Song.Bands } xm && xm.All(v => MathF.Abs(v) <= 6) && MathF.Abs(xm[9]) <= 2 && Measured.Curve("None such") == null && Measured.Search("sony xm4").Contains("Sony WH-1000XM4") && Measured.Search(" ").Length == 0, "their curves stay within what headphones can do");
+        // Someone who knows what they like answers eight times; the test should end up near it.
+        bool near = true;
+        foreach (var likes in new float[][] { [4, 0, -3, 1], [-2, 3, 4.5f, 0], [0, 0, 0, 0] })
+        {
+            var t = new Trial(new float[Song.Bands], new Random(3));
+            float Far(float[] c) => new[] { (0, 0), (6, 1), (8, 2), (3, 3) }.Sum(x => MathF.Abs(c[x.Item1] - likes[x.Item2]));
+            while (!t.Done) { float one = Far(t.Side(0)), two = Far(t.Side(1)); t.Pick(MathF.Abs(one - two) < .01f ? 2 : one < two ? 0 : 1); }
+            near &= Far(t.Curve) < 6.1f && t.Round == Trial.Rounds;
+        }
+        var fair = new Trial(new float[Song.Bands]);
+        That(near && fair.Side(0).SequenceEqual(fair.Side(0)) && fair.Side(0).Zip(fair.Side(1), (x, y) => x + y).All(v => MathF.Abs(v) < .01f), "eight answers lead to the sound someone likes, and a round doesn't change while they listen");
+
         // On a cable or USB. The first four are how Windows describes the outputs of a real laptop.
         That(Audio.Plugged("INTELAUDIO", 3, "Headphones", "Realtek(R) Audio") is { Worn: true, Name: "Headphones", Key: "Headphones (Realtek(R) Audio)" }, "headphones in the laptop's own socket");
         That(!Audio.Plugged("INTELAUDIO", 1, "Speakers", "Realtek(R) Audio").Worn && !Audio.Plugged("HDAUDIO", 9, "SONY TV", "NVIDIA High Definition Audio").Worn && !Audio.Plugged("ROOT", 1, "CABLE Input", "VB-Audio Virtual Cable").Worn, "speakers, a screen and a virtual cable aren't headphones");
         That(Audio.Plugged("USB", 5, "Headset Earphone", "2- HyperX Cloud II") is { Worn: true, Name: "HyperX Cloud II" } && Audio.Plugged("USB", 1, "Speakers", "PRO X Wireless Gaming Headset") is { Worn: true, Name: "PRO X Wireless Gaming Headset" }, "USB headsets go by their own name, also when they call themselves speakers");
         That(!Audio.Plugged("USB", 1, "Speakers", "USB Audio Device").Worn && !Audio.Plugged("ROOT", 3, "Headphones", "Some Virtual Headset").Worn && !Audio.Plugged("BTHENUM", 1, "Speakers", "Headphone-like Speaker").Worn, "what may be anything is left to the person");
         Audio.Said = new() { ["Speakers (USB Audio Device)"] = true, ["Headphones (Realtek(R) Audio)"] = false };
+        int looks = 0;
+        That(Audio.Left(("a", true), "b", () => ++looks < 3) && !Audio.Left(("a", true), "b", () => true) && !Audio.Left(("a", false), "b", () => false) && !Audio.Left(("a", true), "a", () => false), "headphones that leave stop the music; choosing another output doesn't");
         That(Audio.Plugged("USB", 1, "Speakers", "USB Audio Device").Worn && !Audio.Plugged("INTELAUDIO", 3, "Headphones", "Realtek(R) Audio").Worn, "and the person has the last word");
         Audio.Said = [];
         State Bare(bool here) { var s = new State("Headphones", true) { Bare = true, Connected = here }; foreach (int k in new[] { 1, 2 }) s.Ears[k] = s.Ears[k] with { Out = true }; return s; }
@@ -432,6 +631,7 @@ internal static class Check
         using var b = new Buds();
         b.Changed += () => { lock (b) { var s = b.State; Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  {s.Name}: {(s.Connected ? "here" : "not here")}, {(s.Bare ? "on a cable, USB or as told" : s.Any ? "another maker's" : "controlled by earmark")}{(s.Streams ? ", Fast Pair" : "")}, left {s.Ears[1].Level}, right {s.Ears[2].Level}, case {s.Ears[3].Level}, noise {s.Noise ?? "unknown"}, {(s.Neck ? "one battery" : "buds")}{(s.Maybe is { } m ? $", Windows plays to {m}" : "")}"); } };
         b.Start();
+        Audio.Watch(() => Console.WriteLine($"{DateTime.Now:HH:mm:ss.f}  the headphones left, and the music would pause"));
         Thread.Sleep(20_000);
         if (Audio.Plugged() is { } plug) Console.WriteLine($"          Windows plays to {plug.Key}{(plug.Worn ? ", which are headphones" : "")}");
         foreach (var (address, name) in Bt.Paired(true)) Console.WriteLine($"          {name}: Windows itself says {Bt.Battery(address)?.ToString() ?? "nothing"}");
@@ -542,9 +742,61 @@ internal static class Check
         var file = Path.Combine(Path.GetTempPath(), "earmark-songs.json");
         var t = new Tuner(file);
         t.Listen(new(true, 100, args.ElementAtOrDefault(1) ?? "same", false), true);
+        if (Measured.Curve(args.ElementAtOrDefault(2)) is { } pair) t.Even(pair);
         for (int i = 0; i < int.Parse(args.ElementAtOrDefault(0) ?? "60"); i++) { Thread.Sleep(1000); Console.WriteLine($"{DateTime.Now:HH:mm:ss.f} {t.Json(new())}"); }
+        if (args.Contains("pause")) { Console.WriteLine($"asked {Tuner.Pause()} to pause"); Thread.Sleep(1500); Console.WriteLine($"{Tuner.Pause()} still playing"); }
         t.Stop();
         File.Delete(file);
+        return 0;
+    }
+
+    /// <summary>--together lists what this PC can play to. --together "CABLE Input" Speakers 20 sends a tone nobody can hear (-84 dB) from one to the other for 20 seconds and measures what arrives.</summary>
+    public static int Both(string[] args)
+    {
+        foreach (var (id, name, worn) in Audio.Others()) Console.WriteLine($"{(worn ? "headphones" : "          ")}  {name}  at {Audio.Share(id):0%}");
+        if (args.Length < 3 || Audio.Output(args[0]) is null || Audio.Output(args[1]) is not { } to) return 0;
+        double w = 2 * Math.PI * 997 / Song.Rate;
+        double top = Math.Pow(10, -double.Parse(args.ElementAtOrDefault(3) ?? "84") / 20);
+        bool on = true;
+        var play = new Thread(() =>
+        {
+            var tone = new Outlet(Audio.Output(args[0])!);
+            var x = new float[960];
+            var clock = Stopwatch.StartNew();
+            for (long at = 0; on; at += 480)
+            {
+                for (int i = 0; i < 480; i++) x[2 * i] = x[2 * i + 1] = (float)(top * Math.Sin(w * (at + i)));
+                tone.Put(x);
+                while (on && clock.Elapsed.TotalSeconds * Song.Rate < at) Thread.Sleep(2);
+            }
+            tone.Stop();
+        });
+        play.Start();
+        bool ended = false;
+        var both = new Together(() => ended = true);
+        both.Start(Audio.Which(to));
+        Thread.Sleep(1000);
+        using var ready = new AutoResetEvent(false);
+        var (hear, capture) = Audio.Overhear(to, ready);
+        hear.Start();
+        var got = new List<float>();
+        for (var clock = Stopwatch.StartNew(); clock.Elapsed.TotalSeconds < int.Parse(args[2]);)
+        {
+            ready.WaitOne(20);
+            while (capture.GetBuffer(out var data, out int n, out _, out _, out _) == 0 && n > 0) { var x = new float[2 * n]; Marshal.Copy(data, x, 0, 2 * n); capture.ReleaseBuffer(n); for (int i = 0; i < n; i++) got.Add(x[2 * i]); }
+        }
+        both.Stop();
+        on = false;
+        var parts = new List<(double Tone, double Other)>();                // 20 ms at a time: the tone, and whatever isn't the tone
+        for (int i = 0; i + 960 <= got.Count; i += 960)
+        {
+            double re = 0, im = 0, sum = 0;
+            for (int k = 0; k < 960; k++) { double v = got[i + k]; re += v * Math.Cos(w * k); im += v * Math.Sin(w * k); sum += v * v; }
+            double tone = 2 * Math.Sqrt(re * re + im * im) / 960;
+            parts.Add((tone, Math.Sqrt(Math.Max(0, sum / 960 - tone * tone / 2))));
+        }
+        double usual = parts.Select(p => p.Tone).Order().ElementAt(parts.Count / 2);
+        Console.WriteLine($"{parts.Count(p => Math.Abs(p.Tone / usual - 1) < .1 && p.Other < .1 * usual)} of {parts.Count} pieces arrived whole, {20 * Math.Log10(usual / top + 1e-9):+0.0;-0.0} dB against what was sent{(ended ? "; it ended by itself" : "")}");
         return 0;
     }
 

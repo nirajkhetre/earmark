@@ -10,7 +10,8 @@ namespace Earmark;
 public sealed record Rule(string App, string? Noise, string? Eq, bool? Game);
 /// <param name="Popups">loud, silent or off.</param>
 /// <param name="Talk">Switch to transparency while someone near the PC is speaking.</param>
-public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null, Taste? Song = null, Dictionary<string, bool>? Plugs = null);
+/// <param name="Hush">Pause the music when the headphones it plays in are gone.</param>
+public sealed record Settings(List<Rule> Rules, string? Finish = null, string Popups = "loud", List<Tap>? Taps = null, bool Talk = false, List<Habit>? Habits = null, Dictionary<string, bool>? Looks = null, Taste? Song = null, Dictionary<string, bool>? Plugs = null, bool Hush = true, Dictionary<string, Fitted>? Pairs = null);
 
 /// <summary>Something chosen by hand in one app, and in how many visits in a row. What: noise, eq or game.</summary>
 public sealed record Habit(string App, string What, string Value, int Times, bool Asked = false)
@@ -30,6 +31,7 @@ internal static class Program
             case "--check": return Check.Protocol();
             case "--listen": return Check.Listen();
             case "--hear": return Check.Hear(args[1..]);
+            case "--together": return Check.Both(args[1..]);
             case "--song": return Check.Songs(args[1..]);
             case "--guard": return Tuner.Guard(int.Parse(args[1]));
             case "--try": return Check.Live().GetAwaiter().GetResult();
@@ -95,6 +97,11 @@ public sealed class App : ApplicationContext
     private readonly System.Windows.Forms.Timer _beat = new() { Interval = 80 }; // runs only while the window shows the music
     private string? _cover;
     private int _beats;
+    private string? _watch;     // what the window shows: song, fit or both
+    private readonly Together _both;
+    private Trial? _trial;      // a listening test that is going on
+    private int _side;          // and which of the two they are hearing
+    private (string Name, Fitted? Set, string? Model, float[] Curve) _even = ("", null, null, new float[Song.Bands]);
 
     public App(string[]? shot, bool tray, WaitHandle open)
     {
@@ -107,11 +114,13 @@ public sealed class App : ApplicationContext
         _buds.Changed += () => { var json = _buds.State.Json(); _ui.BeginInvoke(() => Refresh(json)); };
         _buds.Tapped += (dev, act) => _ui.BeginInvoke(() => Touched(dev, act));
         _voice = new Voice(on => _ui.BeginInvoke(() => Heard(on)), why => _ui.BeginInvoke(() => Say(why)));
+        _both = new Together(() => _ui.BeginInvoke(() => { Say("Only one pair is playing again."); Outs(); }));
         _habit.Tick += (_, _) => { _habit.Stop(); foreach (var what in _chose.ToList()) Learn(what); _chose.Clear(); };
         _beat.Tick += (_, _) => { if (Form.ActiveForm is Window || ++_beats % 6 == 0) Beat(); };
         if (_settings.Song is { On: true }) Task.Run(Audio.Free); // in case the PC went off in the middle of a song
         SystemEvents.SessionEnding += (_, _) => _song.Stop();
         _buds.Start();
+        if (shot == null) Audio.Watch(() => { if (_settings.Hush) Tuner.Pause(); });
 
         _hotkey = new Hotkey(() => Do(() => _buds.Noise(_buds.State.Noise == "clear" ? "max" : "clear")));
         _settle.Tick += async (_, _) => { _settle.Stop(); await Settle(); };
@@ -129,6 +138,7 @@ public sealed class App : ApplicationContext
         _here = s.Connected;
         if (!_settling && s.Noise != "clear") _calm = null; // changed by hand in the meantime, and that wins
         _voice.Listen(_shot == null && _settings.Talk && s.Connected && (s.Wears ? s.Ears[1].Worn || s.Ears[2].Worn : s.Ears[1].Out || s.Ears[2].Out) && (_calm != null || Cancels(s.Noise)));
+        Even();
         _song.Listen(_settings.Song ?? new(), Here);
         _tray.Text = s.Connected ? string.Join("  ", new[] { (s.Neck ? "Battery" : "Left", 1), ("Right", 2) }.Where(p => s.Ears[p.Item2].Level != null).Select(p => $"{p.Item1} {s.Ears[p.Item2].Level}%").DefaultIfEmpty("earmark: connected")) : "earmark: nothing connected";
         Tell(json);
@@ -170,7 +180,7 @@ public sealed class App : ApplicationContext
     {
         if (_window is { IsDisposed: false }) { _window.WindowState = FormWindowState.Normal; _window.Activate(); return; }
         _window = new Window(Handle, _shot);
-        _window.FormClosed += (_, _) => { _beat.Stop(); _song.Plain = false; };
+        _window.FormClosed += (_, _) => { _beat.Stop(); _song.Plain = false; _trial = null; Even(); };
         _window.Show();
     }
 
@@ -283,6 +293,7 @@ public sealed class App : ApplicationContext
                 SendRules();
                 break;
             case "noise": Do(() => _buds.Noise(m.GetProperty("mode").GetString()!)); break;
+            case "ambient": Do(() => _buds.Ambient(I("level"), B("voices"))); break;
             case "cycle": Do(() => _buds.HoldCycle(I("mask"), I("dev"), I("act"))); break;
             case "switch": Do(() => _buds.Switch(I("id"), B("on"))); break;
             case "eq": Do(() => _buds.SelectEq(I("id"))); break;
@@ -309,6 +320,7 @@ public sealed class App : ApplicationContext
                 if (!_settings.Talk) Heard(false);
                 Refresh(_buds.State.Json());
                 break;
+            case "hush": Save(_settings with { Hush = B("on") }); break;
             case "ring": Do(() => _buds.Ring(B("on"))); break;
             case "rules":
                 Save(_settings with { Rules = m.GetProperty("rules").Deserialize<List<Rule>>(Json)! });
@@ -339,9 +351,18 @@ public sealed class App : ApplicationContext
                 _song.Listen(_settings.Song!, Here);
                 Beat();
                 break;
+            case "pair": Pair(m); break;
+            case "both": // null: only one pair again
+                if (m.GetProperty("id").GetString() is { } to) _both.Start(to); else _both.Stop();
+                Outs();
+                break;
+            case "theirs": Audio.Share(m.GetProperty("id").GetString()!, I("level") / 100f); break;
             case "watch":
                 _cover = null;
-                _beat.Enabled = B("on");
+                _watch = m.GetProperty("what").GetString();
+                if (_watch != "fit" && _trial != null) { _trial = null; Even(); }
+                if (_watch == "both") Outs();
+                _beat.Enabled = _watch != null;
                 if (_beat.Enabled) Beat();
                 break;
             case "plain": _song.Plain = B("on"); break;
@@ -354,9 +375,70 @@ public sealed class App : ApplicationContext
     /// <summary>Tells the window what is playing and what is being done to it.</summary>
     private void Beat()
     {
+        if (_watch == "both")
+        {
+            if (_beats % 12 == 0) Outs();
+            _window?.Post(JsonSerializer.Serialize(new { type = "level", now = _both.Now }, Json));
+            return;
+        }
         var cover = _song.Cover ?? "";
         if (cover != _cover) { _cover = cover; _window?.Post(JsonSerializer.Serialize(new { type = "cover", url = cover }, Json)); }
         _window?.Post(_song.Json(_settings.Song ?? new()));
+    }
+
+    /// <summary>Tells the window what else this PC can play to.</summary>
+    private void Outs() => Task.Run(() =>
+    {
+        try
+        {
+            var all = Audio.Others().Select(o => new { id = o.Id, name = o.Name, worn = o.Worn, level = (int)MathF.Round(Audio.Share(o.Id) * 100) }).ToList();
+            _ui.BeginInvoke(() => _window?.Post(JsonSerializer.Serialize(new { type = "both", to = _both.To, all }, Json)));
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException) { } // something was unplugged just now; it asks again in a second
+    });
+
+    /// <summary>Evens out the pair that is here: as the listening test found, as the measured headphones someone chose, or by its name.</summary>
+    private void Even()
+    {
+        if (_settings.Song is not { On: true } && _window is not { IsDisposed: false }) return;
+        var s = _buds.State;
+        var set = _settings.Pairs?.GetValueOrDefault(s.Name);
+        if (s.Name != _even.Name || !s.Connected && !Tuner.Testing) _trial = null;
+        if (s.Name != _even.Name || set != _even.Set)
+        {
+            var model = set?.Model ?? Measured.Match(s.Name);
+            _even = (s.Name, set, model, set?.Own ?? Measured.Curve(model) ?? new float[Song.Bands]);
+        }
+        _song.Even(_trial?.Side(_side) ?? (set?.Off == true ? new float[Song.Bands] : _even.Curve), _trial != null);
+        _window?.Post(JsonSerializer.Serialize(new { type = "pair", model = _even.Model, auto = set?.Model == null, own = set?.Own != null, off = set?.Off == true, curve = _even.Curve, test = _trial is { } t ? new { round = t.Round, of = Trial.Rounds, area = t.Area, side = _side } : null }, Json));
+    }
+
+    /// <summary>One request about the pair's own sound.</summary>
+    private void Pair(JsonElement m)
+    {
+        void Set(Fitted? f)
+        {
+            var all = new Dictionary<string, Fitted>(_settings.Pairs ?? []);
+            if (f == null) all.Remove(_even.Name); else all[_even.Name] = f;
+            Save(_settings with { Pairs = all });
+        }
+        var now = _settings.Pairs?.GetValueOrDefault(_even.Name) ?? new();
+        switch (m.GetProperty("do").GetString())
+        {
+            case "find": _window?.Post(JsonSerializer.Serialize(new { type = "found", names = Measured.Search(m.GetProperty("text").GetString()!) }, Json)); return;
+            case "model" when Measured.Curve(m.GetProperty("name").GetString()) != null: Set(new(m.GetProperty("name").GetString())); break;
+            case "off": Set(now with { Off = !m.GetProperty("on").GetBoolean() }); break;
+            case "forget": Set(null); break;
+            case "test": (_trial, _side) = (new Trial(_even.Curve), 0); break;
+            case "hear": _side = m.GetProperty("side").GetInt32() == 1 ? 1 : 0; break;
+            case "pick" when _trial is { } t:
+                t.Pick(m.GetProperty("side").GetInt32());
+                _side = 0;
+                if (t.Done) { _trial = null; Set(now with { Own = [.. t.Curve.Select(v => MathF.Round(v, 1))], Off = false }); }
+                break;
+            case "stop": _trial = null; break;
+        }
+        Even();
     }
 
     private void SetTap(int dev, int act, Tap? tap)
@@ -370,7 +452,7 @@ public sealed class App : ApplicationContext
     {
         var open = System.Diagnostics.Process.GetProcesses().Where(p => p.MainWindowHandle != 0 && p.Id != Environment.ProcessId)
             .Select(p => p.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-        _window?.Post(JsonSerializer.Serialize(new { type = "rules", rules = _settings.Rules, apps = open, finish = _settings.Finish, popups = _settings.Popups, taps = _settings.Taps ?? [], talk = _settings.Talk }, Json));
+        _window?.Post(JsonSerializer.Serialize(new { type = "rules", rules = _settings.Rules, apps = open, finish = _settings.Finish, popups = _settings.Popups, taps = _settings.Taps ?? [], talk = _settings.Talk, hush = _settings.Hush }, Json));
     }
 
     private void Save(Settings s)

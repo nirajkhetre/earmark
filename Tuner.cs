@@ -25,7 +25,8 @@ internal sealed class Tuner(string file)
     private readonly AutoResetEvent _look = new(false);
     private Dictionary<string, Heard>? _songs;
     private volatile Taste _want = new();
-    private volatile bool _plain;
+    private volatile bool _plain, _trying;
+    private volatile float[] _pair = new float[Song.Bands];
     private object? _run;
     private Thread? _thread;
     private volatile Line? _line;
@@ -56,6 +57,10 @@ internal sealed class Tuner(string file)
 
     /// <summary>Hold to compare: the song as the app plays it.</summary>
     public bool Plain { get => _plain; set { _plain = value; _line?.Hurry(); } }
+
+    /// <summary>What evens out the headphones themselves, under every song.</summary>
+    /// <param name="trying">A listening test is going on: whatever is compared has to be equally loud.</param>
+    public void Even(float[] pair, bool trying = false) { (_pair, _trying) = (pair, trying); _line?.Hurry(); }
 
     /// <summary>The person's own curve for this song, or null for the automatic one again.</summary>
     public void Draw(float[]? hand)
@@ -111,6 +116,20 @@ internal sealed class Tuner(string file)
         long now = Environment.TickCount64;
         if (live != null) _played = now;
         return live ?? (now - _played < 60_000 ? there.Find(m => Fits(m.SourceAppUserModelId, _app, "")) : null); // a pause; after a minute the app gets its sound back
+    }
+
+    private static Manager? _players;
+    /// <summary>Asks everything that plays for a pause. It can't start anything by mistake, as the pause key can.</summary>
+    /// <returns>How many were playing.</returns>
+    public static int Pause()
+    {
+        try
+        {
+            var live = (_players ??= Wait(Manager.RequestAsync()))?.GetSessions().Where(m => Plays(m) && (Only == null || Fits(m.SourceAppUserModelId, Only[0], ""))).ToList() ?? [];
+            foreach (var m in live) _ = m.TryPauseAsync();
+            return live.Count;
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException or AggregateException) { _players = null; return 0; }
     }
 
     private static bool Plays(Media? m) => m?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
@@ -260,11 +279,8 @@ internal sealed class Tuner(string file)
         private readonly Desk _desk = new();
         private readonly Thread _thread;
         private readonly Tuner _of;
-        private IAudioClockAdjustment? _clock;
+        private volatile Outlet? _out;
         private volatile bool _stop, _hurry;
-        private float _fill = Cushion;
-        private int _cushion = Cushion;
-        private const int Cushion = 1200;                                 // 25 ms, and more if that turns out to be too little
 
         public readonly uint Pid;
         public readonly string Output;
@@ -286,25 +302,22 @@ internal sealed class Tuner(string file)
         public void Stop() { _stop = true; _thread.Join(1000); }
         public void Hurry() => _hurry = true;
 
-        /// <summary>Two clocks never agree. This keeps the wait between them the same length, by a few millionths.</summary>
-        public void Trim() { try { _clock?.SetSampleRate(Song.Rate * (1 + Math.Clamp((_fill - _cushion) * 5e-7f, -3e-4f, 3e-4f))); } catch (Exception e) when (e is COMException or InvalidComObjectException) { } }
+        public void Trim() => _out?.Trim();
 
         private void Work(IMMDevice output)
         {
             using var ready = new AutoResetEvent(false);
-            IAudioClient? hear = null, play = null;
+            IAudioClient? hear = null;
             int task = 0;
             nint first = AvSetMmThreadCharacteristics("Pro Audio", ref task);
             try
             {
                 (hear, var capture) = Audio.Take(Pid, ready);
-                (play, var render, _clock) = Audio.Play(output);
-                play.GetBufferSize(out int room);
+                var play = _out = new Outlet(output);
                 hear.Start();
                 Ready = true;
                 _of._look.Set();
                 var x = new float[960];
-                bool playing = false;
                 int quiet = 0, since = 0, e;
                 float fade = 0;
                 long quick = 0;
@@ -324,8 +337,8 @@ internal sealed class Tuner(string file)
                         if (quiet > .3f * Song.Rate) Sure = false;        // it may come back on another output, or as a new session
                         if (top > Leak) { Sure = false; Loud = true; }
                         if (!Sure && top > 0) _of._look.Set();
-                        if (quiet > 3 * Song.Rate && playing) { play.Stop(); play.Reset(); playing = false; } // lets the buds go to another device
-                        if (!Sure && !playing) continue;
+                        if (quiet > 3 * Song.Rate) play.Rest();
+                        if (!Sure && !play.Playing) continue;
 
                         if (Sure || quiet > 0)
                         {
@@ -343,21 +356,7 @@ internal sealed class Tuner(string file)
                         }
                         else { Array.Clear(x); fade = 0; }
 
-                        play.GetCurrentPadding(out int pad);
-                        if (!playing || pad == 0)
-                        {
-                            if (playing) _cushion = Math.Min(_cushion + 480, 2880); // this PC needs more time
-                            render.GetBuffer(_cushion, out _);
-                            render.ReleaseBuffer(_cushion, 2);            // 2: silence
-                            _fill = pad = _cushion;
-                            if (!playing) play.Start();
-                            playing = true;
-                        }
-                        _fill += .003f * (pad - _fill);
-                        if (pad + n > room) continue;
-                        render.GetBuffer(n, out var to);
-                        Marshal.Copy(x, 0, to, 2 * n);
-                        render.ReleaseBuffer(n, 0);
+                        play.Put(x);
                     }
                     if (e < 0) Marshal.ThrowExceptionForHR(e);
                 }
@@ -366,7 +365,8 @@ internal sealed class Tuner(string file)
             finally
             {
                 Alive = false;
-                try { hear?.Stop(); play?.Stop(); } catch (COMException) { }
+                try { hear?.Stop(); } catch (COMException) { }
+                _out?.Stop();
                 if (first != 0) AvRevertMmThreadCharacteristics(first);
                 _of._look.Set();
             }
@@ -378,10 +378,11 @@ internal sealed class Tuner(string file)
             song.Peak = MathF.Max(song.Peak, 20 * MathF.Log10(_desk.TakePeak() + 1e-6f));
             var fit = song.Hand ?? song.Fit(want.Much / 100f);
             var low = want.Low ? Song.Low(Level) : new float[Song.Bands];
-            Gain = song.Gain(want.Volume, song.Lift(fit));
+            float[] both = [.. fit.Zip(_of._pair, (a, b) => a + b)];
+            Gain = _of._trying ? -3 - song.Lift(both) : song.Gain(want.Volume, song.Lift(both)); // 3 dB of room, so nothing that is compared gets held back
             Curve = fit;
             bool plain = _of._plain;
-            _desk.Curve = plain ? new float[Song.Bands] : [.. fit.Zip(low, (a, b) => a + b)];
+            _desk.Curve = plain ? new float[Song.Bands] : [.. both.Zip(low, (a, b) => a + b)];
             _desk.Gain = plain ? 0 : Gain;
             _desk.Pace = quick ? 40 : song.Seconds < 3 ? 12 : 1.5f;       // nobody should hear it work
         }

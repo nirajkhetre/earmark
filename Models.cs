@@ -196,13 +196,17 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         return same.Find(m => m.Id == id) ?? same.FirstOrDefault() ?? Array.Find(All, m => m.Id == id)
             ?? (called.StartsWith("realme", StringComparison.OrdinalIgnoreCase) ? new("", called, "Q", Realme, [0x11, 0x06], [0, 0x245, 0x2279, 0x2281])
             : Spoken(called) ? new("", called, (called[0] is 'C' or 'c' ? "Nlbf" : "Npabf") + (called.Contains("Headphone") ? "h5" : called[0] is 'C' or 'c' ? "6" : ""), Named(called[0] is 'C' or 'c' ? "D" : "N"), [0x04, 0x06, 0x11], called.Contains("Headphone") ? [0x8281, 0, 0, 0x280, 0, 0, 0x8281] : [0, 0x61, 0x61, 0x99, 0, 0, 0x299])
+            : Sonic(called) ? new("", called, called.StartsWith("WI-", StringComparison.OrdinalIgnoreCase) ? "Yn" : called.StartsWith('L') || called.StartsWith("WF-", StringComparison.OrdinalIgnoreCase) ? "Y" : "Yh", "", [], [])
             : Ours(called) ? new("", called, "A", "", [0x04, 0x11, 0x06, 0x1D], [0x204, 0x2265, 0x2261, 0x80, 0xE00]) : new("", called, "-", "", [0x06], []));
     }
 
     /// <summary>Buds this app can talk to, going by their name. Their makers' speakers and phones aren't.</summary>
-    public static bool Ours(string called) => (called != Full(called) || new[] { "OnePlus ", "OPPO ", "realme ", "DIZO ", "Nothing ", "CMF ", "(Ear (" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase))) && !called.Contains("Speaker", StringComparison.OrdinalIgnoreCase);
+    public static bool Ours(string called) => (called != Full(called) || Sonic(called) || new[] { "OnePlus ", "OPPO ", "realme ", "DIZO ", "Nothing ", "CMF ", "(Ear (" }.Any(x => called.Contains(x, StringComparison.OrdinalIgnoreCase))) && !called.Contains("Speaker", StringComparison.OrdinalIgnoreCase);
 
     private static bool Spoken(string called) => called.StartsWith("Nothing ", StringComparison.OrdinalIgnoreCase) || called.StartsWith("CMF ", StringComparison.OrdinalIgnoreCase);
+    private static bool Sonic(string called) => new[] { "WH-", "WF-", "WI-", "LinkBuds", "ULT WEAR" }.Any(x => called.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+    /// <summary>They speak Sony's language.</summary>
+    public bool Sy => Noise[0] == 'Y';
     /// <summary>They speak the language of Nothing instead of OPPO's.</summary>
     public bool Nt => Spoken(Name);
     public bool Over => Noise.Contains('h');
@@ -216,8 +220,8 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
     public string[] Spaces => !Nt ? [] : Noise.Contains('k') ? ["Off", "Fixed", "Head tracking"] : Noise.Contains('c') ? ["Off", "Concert", "Cinema"] : Noise.Contains('f') ? ["Off", "Fixed"] : [];
 
     /// <summary>Nothing X's own words for what HeyMelody calls something else.</summary>
-    public Dictionary<string, string>? Words => !Nt ? null : new() { ["max"] = "High", ["mid"] = "Mid", ["smart"] = "Adaptive", ["4"] = Over ? "Auto-pause" : "In-ear detection", ["6"] = "Low lag mode", ["27"] = "Spatial audio", ["29"] = Name.StartsWith('C') ? "Ultra Bass" : "Bass Enhance" };
-    public string[]? Acts => !Nt ? null : Over ? ["Button", "", "", "Hold the roller", "Slider", "", "Hold the button"]
+    public Dictionary<string, string>? Words => Sy ? new() { ["29"] = "Clear Bass", ["clear"] = "Ambient sound" } : !Nt ? null : new() { ["max"] = "High", ["mid"] = "Mid", ["smart"] = "Adaptive", ["4"] = Over ? "Auto-pause" : "In-ear detection", ["6"] = "Low lag mode", ["27"] = "Spatial audio", ["29"] = Name.StartsWith('C') ? "Ultra Bass" : "Bass Enhance" };
+    public string[]? Acts => Sy ? ["Touch", "Noise button"] : !Nt ? null : Over ? ["Button", "", "", "Hold the roller", "Slider", "", "Hold the button"]
         : Noise.Contains('p') ? ["Press", "Double press", "Triple press", "Press and hold", "", "", "Double press and hold"] : ["Tap", "Double tap", "Triple tap", "Tap and hold", "", "", "Double tap and hold"];
     public static readonly int[] Ten = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], Six = [62, 250, 1000, 4000, 8000, 16000];
     public int Curves => Noise.Contains('2') ? 2 : 3;
@@ -238,6 +242,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'M' => [("off", 5), ("clear", 7), ("low", 3), ("mid", 2), ("max", 1)],
         'H' => [("off", 5), ("clear", 7), ("low", 3), ("max", 1)],
         'O' => [("off", 5), ("clear", 7), ("max", 1)],
+        'Y' => [("off", 0), ("clear", 1), ("max", 2)],
         _ => [],
     };
 
@@ -249,6 +254,7 @@ public sealed record Model(string Id, string Name, string Noise, string Eq, byte
         'B' => [new(1, "Noise cancelling"), new(4, "Transparency"), new(2, "Off")],
         'R' or 'S' or 'Q' => [new(8, "Noise cancelling"), new(2, "Transparency"), new(1, "Off")],
         'N' or 'M' or 'H' or 'O' => [new(2, "Noise cancelling"), new(0x80, "Transparency"), new(0x20, "Off")],
+        'Y' => [new(4, "Noise cancelling"), new(2, "Ambient sound"), new(1, "Off")],
         'C' => [new(8, "Max"), new(4, "Low"), new(2, "Transparency"), new(1, "Off")],
         _ => [],
     };

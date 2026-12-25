@@ -384,13 +384,15 @@ function Stage(canvas, buffer, set) {
     ears: [pose([-22, 0, -10], [0, 0, 0], 5), pose([22, 0, -10], [0, 0, 0], 5)], up: [new Spring(0, 4.2), new Spring(0, 4.2)], fit: [new Spring(0, 5), new Spring(0, 5)],
     level: [0, 1, 2].map(() => new Spring(0, 2.1)), juice: [0, 1, 2].map(() => new Spring(0, 3.2)), tint: [0, 1, 2].map(() => new Spring([.05, .5, .66], 4)), flow: [0, 1, 2].map(() => new Spring(0, 3)),
     tools: [pose([-46, -2, -8], [12, 26, 0], 4.4), pose([46, 0, -4], [6, -26, 0], 4.4)], toolSeen: [new Spring(0, 5), new Spring(0, 5)], lit: [new Spring(0, 4), new Spring(0, 4)],   // a laptop on the left, a phone on the right
+    twin: pose([120, 6, 0], [0, 0, 0], 4), twinSeen: new Spring(0, 4),                                             // a second pair, for someone else
     from: new Spring(0, 2.9), stream: new Spring(0, 4), beat: new Spring(0, 3),                                    // where the sound comes from (0 laptop, 1 phone), and how much there is
     turn: new Spring([0, 0], 5), tilt: new Spring([0, 0], 3.5), touch: new Spring(0, 9),
   };
   let floorY = -34, float = 1, time = 0, last = 0, act = null, hold = false, anchors = {}, running = false, awake = true, busy = true, still = 0, after = () => { };
+  let worn = 'gray'; const this_ = () => form === info ? worn : { gray: 'light', black: 'dark' }[worn];
   const slosh = [0, 1, 2].map(() => ({ x: 0, v: 0, at: null })), ripples = [9, 9];   // a ripple is just its age in seconds
 
-  const springs = [...S.buds, ...S.ears, ...S.tools, S.case].flatMap(o => [o.p, o.r]).concat(Object.values(S).flat().filter(s => s instanceof Spring), set?.springs ?? []);
+  const springs = [...S.buds, ...S.ears, ...S.tools, S.case, S.twin].flatMap(o => [o.p, o.r]).concat(Object.values(S).flat().filter(s => s instanceof Spring), set?.springs ?? []);
 
   function layout() {
     const w = canvas.clientWidth, h = canvas.clientHeight, d = Math.min(devicePixelRatio || 1, 2);
@@ -424,6 +426,7 @@ function Stage(canvas, buffer, set) {
       return { m, c: over ? at(m, CUP) : c, pit: 1 - ease(out / .4), k };
     });
 
+    const twin = S.twinSeen.value, mid = B[0].c.map((v, j) => (v + B[1].c[j]) / 2), wp = S.twin.p.value, W = mul(qmat(qnorm(S.twin.r.value), [wp[0], wp[1] + bob(3.1, .5), wp[2]]), move(-mid[0], -mid[1], -mid[2]));
     const T = S.tools.map((t, i) => { const p = t.p.value, up = S.toolSeen[i].value; return mul(qmat(qmul(spin, qnorm(t.r.value)), [p[0], p[1] + bob(6 + i * 2, .5), p[2] - (1 - up) * 26]), scale(.88 + .12 * up)); });
 
     // the surface of the charge: a level plane in the world, tipped a little by whatever sloshes
@@ -448,8 +451,8 @@ function Stage(canvas, buffer, set) {
     gl.uniform2f(U.px, canvas.width, canvas.height); gl.uniform1f(U.t, time); gl.uniform1f(U.floorY, floorY);
     gl.uniform1f(U.noise, S.noise.value); gl.uniform1f(U.hush, S.hush.value); gl.uniform1f(U.lines, S.lines.value); gl.uniform2fv(U.calm, S.calm.value);
     const yaw = Math.atan2(C[8], C[10]), seen = S.caseSeen.value;
-    gl.uniform4fv(U.drop, [...B.flatMap((b, i) => [b.c[0], b.c[1] - 14, b.c[2], .34 * S.seen[i].value * (1 - b.pit)]), cp[0], cp[1] - 25 * S.size.value, cp[2], .62 * seen * clamp((cp[1] - floorY) / 14), ...T.flatMap((m, i) => [m[12], m[13] - (i ? 15 : 9), m[14], .5 * S.toolSeen[i].value])]);
-    gl.uniform4fv(U.dropSize, [11, 9, 0, 0, 11, 9, 0, 0, 27 * S.size.value, 11 * S.size.value, yaw, 0, 25, 18, -.45, 0, 10, 6, .45, 0]);
+    gl.uniform4fv(U.drop, [...B.flatMap((b, i) => [b.c[0], b.c[1] - 14, b.c[2], .34 * S.seen[i].value * (1 - b.pit)]), cp[0], cp[1] - 25 * S.size.value, cp[2], .62 * seen * clamp((cp[1] - floorY) / 14), ...T.flatMap((m, i) => i && twin > .004 ? [wp[0], wp[1] - 14, wp[2], .42 * twin] : [m[12], m[13] - (i ? 15 : 9), m[14], .5 * S.toolSeen[i].value])]);
+    gl.uniform4fv(U.dropSize, [11, 9, 0, 0, 11, 9, 0, 0, 27 * S.size.value, 11 * S.size.value, yaw, 0, 25, 18, -.45, 0, ...(twin > .004 ? [18, 9, 0, 0] : [10, 6, .45, 0])]);
     if (S.stream.value > .003) {                             // the stream swings over the top of the buds when the sound moves
       const to = project(B[0].c.map((v, j) => (v + B[1].c[j]) / 2)), arm = T.map((m, i) => { const [x, y] = project(at(m, [0, i ? 1 : 5, 0])); return [(x - to[0]) * aspect, y - to[1]]; }), f = S.from.value;
       const [a, b] = arm.map(([x, y]) => (Math.atan2(y, x) + TAU + 1.5) % TAU - 1.5), [ra, rb] = arm.map(v => Math.hypot(...v)), way = a + (b - a) * f, R = (ra + (rb - ra) * f) * (1 - .45 * Math.sin(Math.PI * clamp(f)));
@@ -489,6 +492,11 @@ function Stage(canvas, buffer, set) {
       pour(i, 1); part('bud', over ? 10 : 0, b.m, k.slice(0, 3), S.seen[i].value, i === 1); pour(i, 0); part('tip', over ? 11 : 1, b.m, k.slice(3, 6), S.seen[i].value, i === 1);
     });
     gl.uniform1f(U.pit, 0);
+    if (twin > .004) {                                       // theirs is the other colour, so nobody mixes them up
+      const f = FINISH[{ gray: 'black', black: 'gray', light: 'dark', dark: 'light' }[this_()]]; gl.uniform1f(U.pearl, f.pearl); gl.uniform1f(U.sheen, f.sheen); gl.uniform1f(U.touch, 0); pour(0, 0);
+      B.forEach((b, i) => { const m = mul(W, b.m); part('bud', over ? 10 : 0, m, f.bud, twin, i === 1); part('tip', over ? 11 : 1, m, f.tip, twin, i === 1); });
+      gl.uniform1f(U.pearl, k[12]); gl.uniform1f(U.sheen, k[13]);
+    }
     pour(2, 1); part('base', 4, C, k.slice(6, 9), seen); pour(2, 0); part('tray', 2, C, k.slice(9, 12), seen);
     part('lid', 5, L, k.slice(6, 9), seen); if (S.lid.value > .01) part('roof', 3, L, k.slice(9, 12), seen);
     T.forEach((m, i) => {
@@ -499,7 +507,7 @@ function Stage(canvas, buffer, set) {
     gl.bindVertexArray(null);
 
     // where things ended up on screen, for labels
-    anchors = { left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tools: T.map(m => onScreen([m[12], floorY, m[14]])), tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))), rim: onScreen(at(B[0].m, [-22, CUP[1], -10])) };
+    anchors = { pair: onScreen([mid[0], floorY, mid[2]]), twin: onScreen([wp[0], floorY, wp[2]]), heart: onScreen(mid), span: onScreen([mid[0] + 1, mid[1], mid[2]])[0] - onScreen(mid)[0], twinHeart: onScreen(wp), deck: onScreen(at(T[0], [0, 3, 0])), left: onScreen(B[0].c), right: onScreen(B[1].c), case: onScreen([C[12], C[13], C[14]]), marks: charge.map(c => onScreen(c.mark)), full, tools: T.map(m => onScreen([m[12], floorY, m[14]])), tip: B.map(b => onScreen(at(b.m, info.tip.map(v => v * 16.4)))), rim: onScreen(at(B[0].m, [-22, CUP[1], -10])) };
   }
 
   /** Acts out a gesture in light on the stem: taps, a hold, or a slide. */
@@ -558,7 +566,7 @@ function Stage(canvas, buffer, set) {
       wake();
     },
     get kit() { return kit; },
-    finish(name) { this.worn = name; const f = FINISH[form === info ? name : { gray: 'light', black: 'dark' }[name]]; S.skin.set([...f.bud, ...f.tip, ...f.shell, ...f.inner, f.pearl, f.sheen]); wake(); },
+    finish(name) { this.worn = worn = name; const f = FINISH[this_()]; S.skin.set([...f.bud, ...f.tip, ...f.shell, ...f.inner, f.pearl, f.sheen]); wake(); },
     place(o) {
       const put = (t, v) => { if (v.p) t.p.set(v.p); if (v.r) { let q = euler(v.r); const now = t.r.x; if (now.reduce((s, x, i) => s + x * q[i], 0) < 0) q = q.map(x => -x); t.r.set(q); } };
       if ('zoom' in o) S.zoom.set(o.zoom);
@@ -574,6 +582,7 @@ function Stage(canvas, buffer, set) {
       (o.charge || []).forEach((c, i) => { if ('level' in c) S.level[i].set(c.level); S.juice[i].set(c.juice); if (c.tint) S.tint[i].set(c.tint); S.flow[i].set(c.flow ? 1 : 0); });
       if (o.case) { put(S.case, o.case); if ('size' in o.case) S.size.set(o.case.size); if ('lid' in o.case) S.lid.set(o.case.lid); if ('seen' in o.case) S.caseSeen.set(o.case.seen); }
       (o.tools || []).forEach((t, i) => { put(S.tools[i], t); S.toolSeen[i].set(t.seen); S.lit[i].set(t.lit); });
+      if (o.twin) { put(S.twin, o.twin); S.twinSeen.set(o.twin.seen); }
       for (const k of ['from', 'stream', 'beat', 'eye', 'look', 'noise', 'hush', 'lines', 'calm', 'paper', 'ink', 'glow', 'led']) if (k in o) S[k].set(o[k]);
       wake();
       if ('floor' in o) floorY = o.floor;

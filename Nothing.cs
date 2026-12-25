@@ -75,7 +75,7 @@ public sealed partial class State
     public Dictionary<string, string>? Words => _model.Words;
     /// <summary>What each kind of touch is called, where that differs.</summary>
     public string[]? Acts => _model.Acts;
-    public int[] BassRange => !Nt ? [-5, 5] : [1, _model.Noise.Contains('3') || _coarse ? 3 : 5];
+    public int[] BassRange => Sy ? [-Reach, Reach] : !Nt ? [-5, 5] : [1, _model.Noise.Contains('3') || _coarse ? 3 : 5];
     public string[] Spaces => Space == null ? [] : _model.Spaces;
     public string? Space { get; private set; }
     /// <summary>They say where each bud is.</summary>

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Windows.Media.Devices;
 
 namespace Earmark;
 
@@ -228,8 +229,83 @@ internal static class Audio
 
     public static Plug? Plugged()
     {
-        try { return Output(Tuner.Where) is { } d && Facts(d) is var all ? Plugged(Bus(all), Read(all, "1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E", 0, v => v.Type == 19 ? v.Size : 10), Text(all, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 2), Text(all, "026E516E-B814-414B-83CD-856D6FEF4822", 2)) : null; }
+        try { return Output(Tuner.Where) is { } d ? About(d) : null; }
         catch (COMException) { return null; } // it left this very moment
+    }
+
+    private static Plug About(IMMDevice d)
+    {
+        var all = Facts(d);
+        return Plugged(Bus(all), Read(all, "1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E", 0, v => v.Type == 19 ? v.Size : 10), Text(all, "A45C254E-DF1C-4EFD-8020-67D146A850E0", 2), Text(all, "026E516E-B814-414B-83CD-856D6FEF4822", 2));
+    }
+
+    /// <summary>Tells when the headphones Windows was playing to are gone, so nothing goes on out loud. Choosing another output while they are still there is nobody's business.</summary>
+    public static void Watch(Action gone)
+    {
+        var one = new Lock();
+        (string? Id, bool Worn) last = default;
+        void Look()
+        {
+            lock (one)
+                try
+                {
+                    var was = last;
+                    last = Output() is { } d ? (Id(d), Bus(d).StartsWith("BTH") || About(d).Worn) : default;
+                    if (Left(was, last.Id, () => There(was.Id!))) gone();
+                }
+                catch (Exception e) when (e is COMException or InvalidCastException) { }
+        }
+        MediaDevice.DefaultAudioRenderDeviceChanged += (_, _) => Look();
+        Task.Run(Look);
+    }
+
+    /// <param name="there">Whether the old output still exists. Windows may pick the new one a moment before it notes that the old one went.</param>
+    public static bool Left((string? Id, bool Worn) was, string? now, Func<bool> there)
+    {
+        if (!was.Worn || was.Id == now) return false;
+        for (int i = 0; there(); i++) { if (i == 4) return false; Thread.Sleep(100); }
+        return true;
+    }
+
+    public static bool There(string id) => Find(id) != null;
+    public static IMMDevice? Find(string id)
+    {
+        try { Finder().GetDevice(id, out var d); d.GetState(out int state); return state == Active ? d : null; }
+        catch (COMException) { return null; }
+    }
+
+    /// <summary>Everything else this PC can play to, headphones first. Not the phone-quality side of a Bluetooth pair.</summary>
+    public static List<(string Id, string Name, bool Worn)> Others()
+    {
+        var usual = Output(Tuner.Where) is { } u ? Id(u) : "";
+        var found = new List<(string, string, bool)>();
+        foreach (var d in Endpoints(Render).Where(d => Id(d) != usual))
+            try
+            {
+                var (plug, bus) = (About(d), Bus(d));
+                if (bus != "BTHHFENUM") found.Add((Id(d), Called(plug), plug.Worn || bus.StartsWith("BTH")));
+            }
+            catch (COMException) { } // it left this very moment
+        return [.. found.OrderBy(o => !o.Item3)];
+    }
+
+    /// <summary>"Speakers (Realtek(R) Audio)" is just Speakers to people, and "Headphones (WH-1000XM4)" goes by its own name.</summary>
+    public static string Called(Plug p) => p.Name != "Headphones" ? p.Name : p.Key.Split(" (")[0];
+
+    /// <summary>How loud an output is set in Windows, 0 to 1.</summary>
+    public static float Share(string id) { if (Find(id) is not { } d) return 0; Part<IAudioEndpointVolume>(d).GetMasterVolumeLevelScalar(out float v); return v; }
+    public static void Share(string id, float v) { var none = Guid.Empty; if (Find(id) is { } d) Part<IAudioEndpointVolume>(d).SetMasterVolumeLevelScalar(Math.Clamp(v, 0, 1), ref none); }
+
+    /// <summary>All that an output plays, before its own volume.</summary>
+    public static (IAudioClient, IAudioCaptureClient) Overhear(IMMDevice d, WaitHandle ready)
+    {
+        var client = Part<IAudioClient>(d);
+        var format = Stereo;
+        client.Initialize(0, 0x88060000, 2_000_000, 0, ref format, 0);    // as in Take
+        client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle());
+        var id = typeof(IAudioCaptureClient).GUID;
+        client.GetService(ref id, out var capture);
+        return (client, (IAudioCaptureClient)capture);
     }
 
     /// <param name="bus">What it hangs on: USB, HDAUDIO, INTELAUDIO, BTHENUM; ROOT and SWD are made of software.</param>
@@ -366,13 +442,18 @@ internal interface IMMDevice
     void Activate(ref Guid id, int context, nint options, [MarshalAs(UnmanagedType.IUnknown)] out object o);
     void OpenPropertyStore(int access, out IPropertyStore store);
     void GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    void GetState(out int state);
 }
 [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IPropertyStore { void GetCount(out int n); void GetAt(int i, out Audio.Key key); void GetValue(ref Audio.Key key, out Audio.Variant v); }
 [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IAudioEndpointVolume
 {
-    void _1(); void _2(); void _3(); void _4(); void _5(); void GetMasterVolumeLevel(out float db); void _7(); void _8(); void _9(); void _10(); void _11();
+    void _1(); void _2(); void _3(); void _4();
+    void SetMasterVolumeLevelScalar(float v, ref Guid who);
+    void GetMasterVolumeLevel(out float db);
+    void GetMasterVolumeLevelScalar(out float v);
+    void _8(); void _9(); void _10(); void _11();
     void SetMute([MarshalAs(UnmanagedType.Bool)] bool off, ref Guid who);
     void GetMute([MarshalAs(UnmanagedType.Bool)] out bool off);
 }
